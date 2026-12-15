@@ -1,0 +1,19 @@
+# Binários
+/bin/
+*.exe
+
+# Configuração local e segredos: nunca versionar
+.env
+.env.*
+!.env.example
+
+# Banco local / dados de sessão
+*.db
+*.db-journal
+data/
+
+# Editor / sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

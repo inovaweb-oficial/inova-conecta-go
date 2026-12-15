@@ -1,0 +1,18 @@
+Inova Conecta Go
+Copyright 2026 InovaWeb
+
+Este produto é licenciado sob a GNU General Public License, versão 3 (GPL-3.0-only;
+veja o arquivo LICENSE). Quem receber o programa (código ou binário) tem direito ao
+código-fonte correspondente, nas mesmas condições.
+
+Este produto usa, como dependência, software de terceiros com licenças próprias,
+listado em THIRD_PARTY_LICENSES.md. Em especial:
+
+- whatsmeow (https://github.com/tulir/whatsmeow), de Tulir Asokan,
+  sob a Mozilla Public License 2.0, usada como biblioteca do protocolo.
+- libsignal (https://github.com/tulir/libsignal-protocol-go), sob a
+  GNU General Public License v3.0, usada pela whatsmeow para a criptografia.
+
+Inova Conecta Go é um projeto independente. Não é afiliado, patrocinado nem
+endossado pela Meta Platforms, Inc. ou por qualquer serviço de mensagens.
+Nomes de produtos de terceiros pertencem aos seus donos.

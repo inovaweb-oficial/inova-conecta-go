@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+/* Modo escuro pela classe .dark no <html> (botão de tema no topo). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Identidade do Inova Conecta Go: violeta + azul. */
+:root {
+  --background: #f6f6fb;
+  --foreground: #161827;
+  --card: #ffffff;
+  --muted: #eef0f6;
+  --muted-foreground: #646a84;
+  --border: #e2e4ee;
+  --primary: #7c3aed;
+  --primary-foreground: #ffffff;
+  --accent: #2563eb;
+  --success: #059669;
+  --warning: #d97706;
+  --danger: #dc2626;
+  --sidebar: #ffffff;
+  --ring: #8b5cf6;
+}
+
+.dark {
+  --background: #0b0b14;
+  --foreground: #ececf6;
+  --card: #13141f;
+  --muted: #1b1c2b;
+  --muted-foreground: #9093ad;
+  --border: #262839;
+  --primary: #8b5cf6;
+  --primary-foreground: #ffffff;
+  --accent: #3b82f6;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --sidebar: #0f1019;
+  --ring: #a78bfa;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-sidebar: var(--sidebar);
+  --color-ring: var(--ring);
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  /* Animações usadas pelos componentes da Magic UI. */
+  --animate-shimmer-slide: shimmer-slide var(--speed) ease-in-out infinite alternate;
+  --animate-spin-around: spin-around calc(var(--speed) * 2) infinite linear;
+  --animate-shine: shine var(--duration) infinite linear;
+
+  @keyframes shimmer-slide {
+    to { transform: translate(calc(100cqw - 100%), 0); }
+  }
+  @keyframes spin-around {
+    0% { transform: translateZ(0) rotate(0); }
+    15%, 35% { transform: translateZ(0) rotate(90deg); }
+    65%, 85% { transform: translateZ(0) rotate(270deg); }
+    100% { transform: translateZ(0) rotate(360deg); }
+  }
+  @keyframes shine {
+    0% { background-position: 0% 0%; }
+    50% { background-position: 100% 100%; }
+    to { background-position: 0% 0%; }
+  }
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  /* Base menor: tudo do Tailwind é em rem, então textos, espaços e cartões ficam
+     proporcionalmente mais compactos. Em tela grande volta um pouco. */
+  html { font-size: 14px; }
+  @media (min-width: 1800px) { html { font-size: 15px; } }
+  html, body, #root { height: 100%; }
+  body { overflow-x: hidden; }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: color-mix(in oklab, var(--primary) 30%, transparent); }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; border: 2px solid var(--background); }
+}
+
+/* Fundo com pontos discretos (área de conteúdo). */
+.dot-bg {
+  background-image: radial-gradient(color-mix(in oklab, var(--muted-foreground) 18%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.gradient-text {
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}

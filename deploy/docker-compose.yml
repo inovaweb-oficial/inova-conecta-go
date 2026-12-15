@@ -1,0 +1,135 @@
+# Inova Conecta Go em produção: serviço + Postgres + RabbitMQ.
+#
+# Uso (na pasta deploy/):
+#   cp .env.example .env      # preencher as chaves (nunca subir o .env para o git)
+#   docker compose up -d --build
+#
+# Guia completo: docs/producao.md
+
+name: inova-conecta
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "6"
+
+services:
+  postgres:
+    image: postgres:19.0-alpine3.25
+    container_name: inova_conecta_postgres
+    restart: unless-stopped
+    logging: *logging
+    shm_size: 256mb
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-conecta}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: ${POSTGRES_DB:-conecta}
+    volumes:
+      # Postgres 18+ guarda os dados em /var/lib/postgresql/<versão>/docker:
+      # o volume vai na pasta de cima (não em .../data como no 17).
+      - ${DATA_DIR:-/opt/inova-conecta-go}/postgres:/var/lib/postgresql
+    networks:
+      - conecta_net
+    # Sem porta publicada: só o serviço fala com o banco, pela rede interna.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: ${POSTGRES_MEMORY:-1g}
+
+  rabbitmq:
+    image: rabbitmq:4.4.1-management-alpine
+    container_name: inova_conecta_rabbitmq
+    hostname: rabbitmq
+    restart: unless-stopped
+    logging: *logging
+    ulimits:
+      nofile:
+        soft: 1048576
+        hard: 1048576
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-conecta}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?defina RABBITMQ_PASSWORD no .env}
+      RABBITMQ_NODENAME: rabbit@rabbitmq
+    volumes:
+      - ${DATA_DIR:-/opt/inova-conecta-go}/rabbitmq:/var/lib/rabbitmq
+      - ./rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+    ports:
+      # O braço do InovaWeb consome a fila (5672) e usa a API de gerenciamento
+      # (15672). Padrão: só nesta máquina. Braço em outra VPS: RABBITMQ_BIND=0.0.0.0
+      # e liberar no firewall SÓ o IP do braço.
+      - "${RABBITMQ_BIND:-127.0.0.1}:${RABBITMQ_AMQP_PORT:-5672}:5672"
+      - "${RABBITMQ_BIND:-127.0.0.1}:${RABBITMQ_PANEL_PORT:-15672}:15672"
+    networks:
+      - conecta_net
+    healthcheck:
+      # O comando do RabbitMQ leva alguns segundos só para iniciar: 5 s de limite
+      # dá falso "unhealthy". A primeira subida leva ~40 s.
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 20s
+      retries: 5
+      start_period: 90s
+    deploy:
+      resources:
+        limits:
+          memory: ${RABBITMQ_MEMORY:-1g}
+
+  inova-conecta:
+    build:
+      context: ..
+      args:
+        VERSION: ${VERSION:-dev}
+    image: inova-conecta-go:${VERSION:-dev}
+    container_name: inova_conecta_go
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "${CONECTA_BIND:-0.0.0.0}:${CONECTA_PORT:-8095}:8095"
+    environment:
+      PORT: 8095
+      DATABASE_URL: postgres://${POSTGRES_USER:-conecta}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-conecta}?sslmode=disable
+      AMQP_URL: amqp://${RABBITMQ_USER:-conecta}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+      GLOBAL_API_KEY: ${GLOBAL_API_KEY:?defina GLOBAL_API_KEY no .env}
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:?defina TOKEN_ENCRYPTION_KEY no .env}
+      METRICS_KEY: ${METRICS_KEY:-}
+      QUEUE_NAMING: ${QUEUE_NAMING:-descriptive}
+      DEVICE_NAME: ${DEVICE_NAME:-Inova Conecta}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+      LIB_LOG_LEVEL: ${LIB_LOG_LEVEL:-warn}
+      QR_MAX_CODES: ${QR_MAX_CODES:-4}
+      # Limite inicial de mensagens por fila do RabbitMQ (0 = sem limite); depois vale o do painel.
+      QUEUE_MAX_LENGTH: ${QUEUE_MAX_LENGTH:-0}
+      MEDIA_MAX_MB: ${MEDIA_MAX_MB:-100}
+      CHECK_USER_EXISTS: ${CHECK_USER_EXISTS:-true}
+      PANEL_ENABLED: ${PANEL_ENABLED:-true}
+      MCP_ENABLED: ${MCP_ENABLED:-false}
+      MCP_READONLY: ${MCP_READONLY:-false}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      FFMPEG_PATH: ffmpeg
+      TZ: ${TZ:-America/Sao_Paulo}
+      # O Go segura a memória abaixo deste valor (deixe ~10% abaixo do limite).
+      GOMEMLIMIT: ${CONECTA_GOMEMLIMIT:-1800MiB}
+    networks:
+      - conecta_net
+    # Dá tempo de fechar a API e desligar as conexões sem perder a sessão.
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: ${CONECTA_MEMORY:-2g}
+
+networks:
+  conecta_net:
+    name: inova_conecta_net

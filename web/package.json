@@ -1,0 +1,31 @@
+{
+  "name": "inova-conecta-go-painel",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Painel web do Inova Conecta Go (compilado para internal/panel/web e embutido no binário).",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "dev": "node scripts/gen-openapi.mjs && vite",
+    "build": "node scripts/gen-openapi.mjs && tsc -b && vite build",
+    "typecheck": "tsc -b",
+    "openapi": "node scripts/gen-openapi.mjs"
+  },
+  "dependencies": {
+    "clsx": "2.1.1",
+    "framer-motion": "15.0.2",
+    "lucide-react": "1.91.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.7.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react-swc": "4.3.3",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2",
+    "vite": "8.4.3"
+  }
+}
