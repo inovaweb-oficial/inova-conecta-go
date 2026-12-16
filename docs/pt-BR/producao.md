@@ -1,5 +1,7 @@
 # Inova Conecta Go em produção
 
+**[English](../production.md)** · **Português (Brasil)**
+
 Este guia sobe o serviço numa VPS com Docker, mostra como acompanhar se está tudo
 bem e como trocar a Evolution Go pelo Inova Conecta Go.
 

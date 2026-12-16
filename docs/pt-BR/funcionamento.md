@@ -1,5 +1,7 @@
 # Como o Inova Conecta Go funciona
 
+**[English](../how-it-works.md)** · **Português (Brasil)**
+
 Comportamento por dentro: arquitetura, regras de conexão, status, chaves, a regra LID + número e o histórico das fases. A referência das rotas e dos eventos está em [api.md](api.md); a operação em produção, em [producao.md](producao.md).
 
 ## Como funciona

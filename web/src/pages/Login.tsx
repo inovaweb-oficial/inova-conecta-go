@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Credits } from "@/components/Credits";
 import { KeyRound, Link2 } from "lucide-react";
 import { login } from "@/lib/api";
 import { Field, Input } from "@/components/ui";
@@ -55,6 +56,7 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
             </ShimmerButton>
           </div>
           <p className="mt-5 text-center text-xs text-muted-foreground">A chave fica só nesta aba do navegador.</p>
+          <Credits className="mt-4" />
         </form>
       </BlurFade>
     </div>

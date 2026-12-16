@@ -5,6 +5,7 @@ import { auth, health } from "@/lib/api";
 import { myBuildID, onReconnected, startLive } from "@/lib/live";
 import { cn } from "@/lib/utils";
 import Login from "@/pages/Login";
+import { Credits } from "@/components/Credits";
 import Dashboard from "@/pages/Dashboard";
 import Instances from "@/pages/Instances";
 import ApiTester from "@/pages/ApiTester";
@@ -129,6 +130,10 @@ export default function App() {
           </motion.div>
         </AnimatePresence>
       </main>
+
+      <footer className="flex-none border-t border-border bg-card/60 px-4 py-1.5">
+        <Credits compact />
+      </footer>
     </div>
   );
 }

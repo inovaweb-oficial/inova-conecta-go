@@ -1,5 +1,7 @@
 # Contrato de eventos (Fase 2)
 
+**[English](../events.md)** · **Português (Brasil)**
+
 Levantamento feito em 13/12/2026 lendo o **braço `evolution-go-service` do InovaWeb** (quem consome os eventos e repassa ao backend) e, só como referência de formato, a Evolution Go 0.7.3. Este documento é o **contrato da Fase 2**: o Inova Conecta Go publica os eventos neste formato, para o braço funcionar sem mudança.
 
 Legenda das colunas "Braço":

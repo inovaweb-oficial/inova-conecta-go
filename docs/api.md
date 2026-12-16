@@ -1,148 +1,150 @@
-# Inova Conecta Go — Documentação da API
+# Inova Conecta Go — API documentation
 
-> Versão **1.0.0** · licença **GPL-3.0-only** (veja `LICENSE`, `NOTICE` e `THIRD_PARTY_LICENSES.md`).
-> O mesmo conteúdo aparece no painel: aba **Referência** (rotas e eventos) e **Explorar API** (testar as rotas).
+**English** · **[Português (Brasil)](pt-BR/api.md)**
 
-O Inova Conecta Go é um serviço em Go que mantém conexões de contas do WhatsApp
-(pareadas como "aparelho conectado") e expõe uma API HTTP para:
+> Version **1.0.0** · license **GPL-3.0-only** with additional terms (see `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES.md`).
+> The same content is in the panel: **Reference** tab (routes and events) and **Explore API** (try the routes).
 
-- criar, conectar (QR code ou código de pareamento), desligar e apagar conexões;
-- enviar mensagens (texto, mídia, figurinha, localização, contato, enquete, link,
-  botões e carrossel);
-- agir sobre mensagens (reagir, editar, apagar, marcar como lida, "digitando...");
-- consultar números, fotos de perfil e contatos;
-- receber os eventos (mensagens recebidas, recibos, status da conexão, QR code...)
-  por **RabbitMQ** e/ou **webhook**.
+Inova Conecta Go is a Go service that keeps messaging accounts connected (paired as a
+"linked device") and exposes an HTTP API to:
 
-Existem **duas APIs** no mesmo servidor:
+- create, connect (QR code or pairing code), stop and delete connections;
+- send messages (text, media, sticker, location, contact, poll, link, buttons and carousel);
+- act on messages (react, edit, delete, mark as read, "typing...");
+- look up numbers, profile pictures and contacts;
+- receive events (incoming messages, receipts, connection status, QR code...) over
+  **RabbitMQ** and/or **webhook**.
 
-| API | Para quem | Formato |
+There are **two APIs** on the same server:
+
+| API | For whom | Format |
 |---|---|---|
-| [API própria](#5-api-própria-instances) (`/instances/...`) | quem integra do zero | REST simples, erros em português |
-| [API compatível](#6-api-compatível-formato-evolution-go) (`/instance`, `/send`, `/message`, `/user`) | quem já usa clientes no formato da Evolution Go | mesmos caminhos, corpos e respostas da Evolution Go |
+| [Native API](#5-native-api-instances) (`/instances/...`) | integrating from scratch | simple REST, error messages in Portuguese |
+| [Compatible API](#6-compatible-api-evolution-go-format) (`/instance`, `/send`, `/message`, `/user`) | clients already built for the Evolution Go format | same paths, bodies and responses as Evolution Go |
 
-E um **[painel web](#11-painel-web)** em `/painel/` para fazer tudo pelo navegador.
+And a **[web panel](#11-web-panel)** at `/painel/` to do everything from the browser.
 
-> O projeto não tem ligação com a Meta nem com o WhatsApp. Use somente com números
-> que você tem autorização para operar e respeite os termos de uso do WhatsApp.
+> The project has no link with Meta or WhatsApp. Use it only with numbers you are
+> authorized to operate and respect the messaging service's terms of use.
 
 ---
 
-## Sumário
+## Contents
 
-1. [Instalação](#1-instalação)
-2. [Configuração](#2-configuração)
-3. [Autenticação](#3-autenticação)
-4. [Ciclo de vida de uma conexão](#4-ciclo-de-vida-de-uma-conexão)
-5. [API própria (`/instances`)](#5-api-própria-instances)
-6. [API compatível (formato Evolution Go)](#6-api-compatível-formato-evolution-go)
-7. [Números e destinatários](#7-números-e-destinatários)
-8. [Eventos (RabbitMQ e webhook)](#8-eventos-rabbitmq-e-webhook)
-9. [Erros](#9-erros)
-10. [Limites e comportamentos](#10-limites-e-comportamentos)
-11. [Painel web](#11-painel-web)
-12. [MCP (IA operando o servidor)](#12-mcp-ia-operando-o-servidor)
+1. [Installation](#1-installation)
+2. [Configuration](#2-configuration)
+3. [Authentication](#3-authentication)
+4. [Connection lifecycle](#4-connection-lifecycle)
+5. [Native API (`/instances`)](#5-native-api-instances)
+6. [Compatible API (Evolution Go format)](#6-compatible-api-evolution-go-format)
+7. [Numbers and recipients](#7-numbers-and-recipients)
+8. [Events (RabbitMQ and webhook)](#8-events-rabbitmq-and-webhook)
+9. [Errors](#9-errors)
+10. [Limits and behavior](#10-limits-and-behavior)
+11. [Web panel](#11-web-panel)
+12. [MCP (AI operating the server)](#12-mcp-ai-operating-the-server)
 
 ---
 
-## 1. Instalação
+## 1. Installation
 
-### Requisitos
+### Requirements
 
-| Item | Obrigatório | Para quê |
+| Item | Required | What for |
 |---|---|---|
-| PostgreSQL 13+ | sim | conexões, chaves da sessão, fila de saída dos eventos |
-| RabbitMQ 3.8+ | não | entrega dos eventos em filas (sem ele, só webhook) |
-| ffmpeg | não (a imagem Docker já traz) | áudio como mensagem de voz, figurinha a partir de PNG/JPG/GIF, prévia de vídeo |
+| PostgreSQL 13+ | yes | connections, session keys, event outbox |
+| RabbitMQ 3.8+ | no | event delivery to queues (without it, webhook only) |
+| ffmpeg | no (the Docker image includes it) | audio as voice notes, stickers from PNG/JPG/GIF, video previews |
 
 ### Docker
 
-Para produção, use o **Docker Compose** da pasta `deploy/` (serviço + PostgreSQL +
-RabbitMQ, com limites de memória, verificação de saúde e logs rotativos). Guia
-completo em [docs/producao.md](producao.md):
+For production, use the **Docker Compose** in the `deploy/` folder (service + PostgreSQL +
+RabbitMQ, with memory limits, health checks and rotating logs). Step by step in
+[docker.md](docker.md); operations in [production.md](production.md):
 
 ```bash
 cd deploy
-cp .env.example .env      # preencha as chaves (nunca suba o .env para o git)
+cp .env.example .env      # fill in the keys (never commit .env)
 docker compose up -d --build
 ```
 
-Só o serviço, apontando para um banco e um RabbitMQ que já existem:
+Only the service, pointing to an existing database and RabbitMQ:
 
 ```bash
 docker build --build-arg VERSION=1.0.0 -t inova-conecta-go:1.0.0 .
 
 docker run -d --name inova-conecta-go -p 8095:8095 \
-  -e DATABASE_URL="postgres://usuario:senha@db:5432/conecta?sslmode=disable" \
-  -e GLOBAL_API_KEY="<chave-global-longa-e-aleatória>" \
-  -e TOKEN_ENCRYPTION_KEY="<outra-chave-longa-e-aleatória>" \
-  -e AMQP_URL="amqp://usuario:senha@rabbit:5672/" \
+  -e DATABASE_URL="postgres://user:password@db:5432/conecta?sslmode=disable" \
+  -e GLOBAL_API_KEY="<long-random-global-key>" \
+  -e TOKEN_ENCRYPTION_KEY="<another-long-random-key>" \
+  -e AMQP_URL="amqp://user:password@rabbit:5672/" \
   inova-conecta-go:1.0.0
 ```
 
-As tabelas são criadas sozinhas na primeira subida.
+The tables are created automatically on the first start.
 
-### Sem Docker
+### Without Docker
 
 ```bash
-cp .env.example .env      # preencha as variáveis
+cp .env.example .env      # fill in the variables
 go run ./cmd/inova-conecta-go
 ```
 
-### Conferir se subiu
+### Check that it is up
 
 ```bash
 curl http://localhost:8095/health
-# {"database":"ok","status":"ok","version":"1.0.0"}   (503 se o banco não responder)
+# {"database":"ok","status":"ok","version":"1.0.0"}   (503 if the database does not answer)
 ```
 
 ---
 
-## 2. Configuração
+## 2. Configuration
 
-Tudo por variáveis de ambiente (ou arquivo `.env` na pasta onde o serviço roda).
+Everything through environment variables (or a `.env` file in the folder where the service runs).
 
-| Variável | Padrão | Descrição |
+| Variable | Default | Description |
 |---|---|---|
-| `PORT` | `8095` | Porta da API. |
-| `DATABASE_URL` | — (obrigatória) | Endereço do PostgreSQL. |
-| `GLOBAL_API_KEY` | — (obrigatória, mín. 16) | Chave global: acesso total. Gere com `openssl rand -hex 32`. |
-| `TOKEN_ENCRYPTION_KEY` | — (obrigatória, mín. 16) | Criptografa a chave de cada conexão no banco. **Não troque depois**: as chaves guardadas deixam de abrir. |
-| `AMQP_URL` | vazio | RabbitMQ para os eventos. Vazio = só webhook. |
-| `QUEUE_MAX_LENGTH` | `0` | Limite **inicial** de mensagens por fila do RabbitMQ (0 = sem limite). Depois de trocado pelo painel, vale o gravado no banco. Ver [Limite das filas do RabbitMQ](#limite-das-filas-do-rabbitmq). |
-| `RABBITMQ_MANAGEMENT_URL` | vazio | API de administração do RabbitMQ, usada para gravar a política do limite (ex.: `http://usuario:senha@rabbit:15672`). Vazia = mesmo host e usuário do `AMQP_URL`, porta 15672. |
-| `QUEUE_NAMING` | `descriptive` | Nome das filas: `descriptive` = `<empresa>.<conexão>.<id>.<evento>` (fácil de achar no painel do RabbitMQ); `classic` = `<id>.<evento>`, igual à Evolution Go, para consumidores que só leem esse formato. |
-| `QR_MAX_CODES` | `4` | QR codes sem leitura antes de parar a conexão (de 1 a 4; acima de 4 vale 4). |
-| `RESTORE_DELAY_MS` | `300` | Intervalo entre uma conexão e outra ao reconectar tudo na subida. |
-| `DEVICE_NAME` | `Inova Conecta` | Nome mostrado no celular em "Aparelhos conectados". |
-| `CHECK_USER_EXISTS` | `true` | Antes de enviar, confere se o número tem conta e usa o número que o servidor devolve (resolve o 9º dígito no Brasil). O resultado fica 30 min em memória. |
-| `MEDIA_MAX_MB` | `100` | Tamanho máximo de uma mídia recebida para envio. |
-| `FFMPEG_PATH` | `ffmpeg` | Executável do ffmpeg (nome no PATH ou caminho completo). |
+| `PORT` | `8095` | API port. |
+| `DATABASE_URL` | — (required) | PostgreSQL address. |
+| `GLOBAL_API_KEY` | — (required, min. 16) | Global key: full access. Generate it with `openssl rand -hex 32`. |
+| `TOKEN_ENCRYPTION_KEY` | — (required, min. 16) | Encrypts each connection key in the database. **Do not change it later**: stored keys stop opening. |
+| `AMQP_URL` | empty | RabbitMQ for events. Empty = webhook only. |
+| `QUEUE_MAX_LENGTH` | `0` | **Initial** message limit per RabbitMQ queue (0 = no limit). Once changed in the panel, the value saved in the database wins. See [RabbitMQ queue limit](#rabbitmq-queue-limit). |
+| `RABBITMQ_MANAGEMENT_URL` | empty | RabbitMQ management API, used to write the limit policy (e.g. `http://user:password@rabbit:15672`). Empty = same host and user as `AMQP_URL`, port 15672. |
+| `QUEUE_NAMING` | `descriptive` | Queue names: `descriptive` = `<company>.<connection>.<id>.<event>` (easy to find in the RabbitMQ UI); `classic` = `<id>.<event>`, like Evolution Go, for consumers that only read that format. |
+| `QR_MAX_CODES` | `4` | QR codes without a scan before stopping the connection (1 to 4; above 4 means 4). |
+| `RESTORE_DELAY_MS` | `300` | Delay between connections when reconnecting everything on start. |
+| `DEVICE_NAME` | `Inova Conecta` | Name shown on the phone under "Linked devices". |
+| `CHECK_USER_EXISTS` | `true` | Before sending, checks that the number has an account and uses the number returned by the server (handles the Brazilian 9th digit). The result is cached in memory for 30 min. |
+| `MEDIA_MAX_MB` | `100` | Maximum size of a media file received for sending. |
+| `FFMPEG_PATH` | `ffmpeg` | ffmpeg executable (name in PATH or full path). |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
-| `LOG_FORMAT` | `text` | `text` (leitura humana) ou `json` (uma linha JSON por registro, para coletores de log como o Loki). |
-| `LIB_LOG_LEVEL` | `warn` | Nível de log da biblioteca de conexão (muito verbosa em `debug`). |
-| `PANEL_ENABLED` | `true` | Painel web em `/painel/`. `false` desliga. |
-| `MCP_ENABLED` | `false` | Valor **inicial** do servidor [MCP](#12-mcp-ia-operando-o-servidor) em `/mcp`. Depois quem manda é o painel (aba Servidor), gravado no banco. |
-| `MCP_READONLY` | `false` | Valor inicial do modo só leitura do MCP (ver, diagnosticar, logs). Também muda pelo painel. |
-| `CORS_ORIGINS` | vazio | Origens que podem chamar a API pelo navegador, separadas por vírgula (ex.: painel hospedado em outro domínio). Vazio = só o próprio servidor; `*` = qualquer uma. |
-| `METRICS_KEY` | vazio | Chave só para `GET /metrics` (Prometheus/Grafana), sem acesso ao resto da API. Vazia = só a chave global abre. Mínimo de 16 caracteres. |
+| `LOG_FORMAT` | `text` | `text` (human readable) or `json` (one JSON line per record, for log collectors such as Loki). |
+| `LIB_LOG_LEVEL` | `warn` | Log level of the connection library (very verbose in `debug`). |
+| `PANEL_ENABLED` | `true` | Web panel at `/painel/`. `false` turns it off. |
+| `MCP_ENABLED` | `false` | **Initial** value of the [MCP](#12-mcp-ai-operating-the-server) server at `/mcp`. Afterwards the panel decides (Server tab), saved in the database. |
+| `MCP_READONLY` | `false` | Initial value of the MCP read-only mode (view, diagnose, logs). Also changed in the panel. |
+| `CORS_ORIGINS` | empty | Origins allowed to call the API from a browser, comma-separated (e.g. a panel hosted on another domain). Empty = only the server itself; `*` = any. |
+| `METRICS_KEY` | empty | Key for `GET /metrics` only (Prometheus/Grafana), with no access to the rest of the API. Empty = only the global key opens it. Minimum 16 characters. |
 
 ---
 
-## 3. Autenticação
+## 3. Authentication
 
-Toda rota (menos `/health`; `/metrics` aceita também a `METRICS_KEY`) exige uma chave no cabeçalho **`apikey`**.
+Every route (except `/health`; `/metrics` also accepts the `METRICS_KEY`) requires a key
+in the **`apikey`** header.
 
-| Chave | O que é | Acesso |
+| Key | What it is | Access |
 |---|---|---|
-| **Global** (`GLOBAL_API_KEY`) | definida na instalação | tudo: criar, listar e apagar conexões, e operar qualquer uma |
-| **Da conexão** (`token`) | uma por conexão, escolhida na criação ou gerada pelo serviço | só a própria conexão |
+| **Global** (`GLOBAL_API_KEY`) | set at installation | everything: create, list and delete connections, and operate any of them |
+| **Connection** (`token`) | one per connection, chosen at creation or generated by the service | only that connection |
 
-- Na API própria a chave também pode ir como `Authorization: Bearer <chave>`.
-- Na API compatível, a chave da conexão **é** quem diz qual conexão usar (rotas como
-  `/send/text` não têm o ID no caminho).
-- A chave de cada conexão é guardada criptografada (e com hash para a conferência).
-  Pode ser consultada depois por quem tem a chave global ou a própria chave.
+- In the native API the key can also go as `Authorization: Bearer <key>`.
+- In the compatible API, the connection key **is** what tells which connection to use
+  (routes like `/send/text` have no ID in the path).
+- Each connection key is stored encrypted (and hashed for checking). It can be read later
+  by whoever has the global key or the key itself.
 
 ```bash
 curl -H "apikey: $GLOBAL_API_KEY" http://localhost:8095/instances
@@ -150,65 +152,65 @@ curl -H "apikey: $GLOBAL_API_KEY" http://localhost:8095/instances
 
 ---
 
-## 4. Ciclo de vida de uma conexão
+## 4. Connection lifecycle
 
-### Status
+### Statuses
 
-| Status | Significado |
+| Status | Meaning |
 |---|---|
-| `created` | criada, nunca conectou |
-| `connecting` | abrindo a conexão |
-| `qr` | esperando a leitura do QR code ou do código de pareamento |
-| `connected` | conectada e pronta para enviar e receber |
-| `reconnecting` | caiu; o serviço está tentando voltar sozinho |
-| `disconnected` | parada (pedido da API ou serviço desligado) |
-| `logged_out` | o aparelho foi desconectado pelo celular; é preciso parear de novo |
-| `qr_expired` | passou de `QR_MAX_CODES` QR codes sem leitura; o pareamento foi encerrado |
-| `banned` | bloqueio temporário da conta |
-| `replaced` | outra conexão abriu com a mesma sessão; esta parou |
+| `created` | created, never connected |
+| `connecting` | opening the connection |
+| `qr` | waiting for the QR code or pairing code to be read |
+| `connected` | connected and ready to send and receive |
+| `reconnecting` | dropped; the service is trying to come back on its own |
+| `disconnected` | stopped (API request or service shut down) |
+| `logged_out` | the device was unlinked from the phone; it must pair again |
+| `qr_expired` | more than `QR_MAX_CODES` QR codes without a scan; pairing was closed |
+| `banned` | temporary account block |
+| `replaced` | another connection opened with the same session; this one stopped |
 
-### Regras
+### Rules
 
-1. **Subida sem clique:** ao iniciar, o serviço reconecta sozinho todas as conexões
-   pareadas e ativas. Ele nunca gera QR code na subida.
-2. **QR nunca em loop:** no máximo **4** QR codes por tentativa (`QR_MAX_CODES`). Depois do
-   último sem leitura, a conexão **para** (`qr_expired`) e só volta com um novo pedido de
-   conexão, que começa do QR 1 de novo.
-3. **Saiu pelo celular** (`logged_out`): as chaves da sessão são apagadas e a conexão
-   não volta sozinha.
-4. **Queda de rede:** a conexão tenta voltar sozinha, com espera crescente.
-5. **Eventos não se perdem:** o servidor do WhatsApp só recebe a confirmação de uma
-   mensagem depois que o evento foi publicado (ou guardado na fila de saída).
+1. **Start with no clicks:** on startup, the service reconnects every paired, active
+   connection on its own. It never generates a QR code on startup.
+2. **QR never loops:** at most **4** QR codes per attempt (`QR_MAX_CODES`). After the last
+   one without a scan, the connection **stops** (`qr_expired`) and only comes back with a
+   new connect request, which starts again from QR 1.
+3. **Logged out from the phone** (`logged_out`): the session keys are deleted and the
+   connection does not come back on its own.
+4. **Network drop:** the connection tries to come back on its own, with growing backoff.
+5. **Events are not lost:** the messaging server only gets the acknowledgement of a
+   message after the event has been published (or saved in the outbox).
 
-### Fluxo típico
+### Typical flow
 
-1. Criar a conexão (`POST /instances` ou `POST /instance/create`).
-2. Conectar (`POST /instances/{id}/connect` ou `POST /instance/connect`).
-3. Ler o QR code (`GET /instances/{id}/qr.png`) com o celular em
-   **Aparelhos conectados > Conectar um aparelho**, ou digitar o código de
-   pareamento (quando a conexão foi pedida com `phone`).
-4. Acompanhar o evento `Connected` (ou o status `connected`).
+1. Create the connection (`POST /instances` or `POST /instance/create`).
+2. Connect (`POST /instances/{id}/connect` or `POST /instance/connect`).
+3. Scan the QR code (`GET /instances/{id}/qr.png`) with the phone under
+   **Linked devices > Link a device**, or type the pairing code (when the connection was
+   requested with `phone`).
+4. Wait for the `Connected` event (or the `connected` status).
 
 ---
 
-## 5. API própria (`/instances`)
+## 5. Native API (`/instances`)
 
-Respostas em JSON. Erros: `{"error": "mensagem"}` (veja [Erros](#9-erros)).
+JSON responses. Errors: `{"error": "message"}` (see [Errors](#9-errors)).
 
-### Objeto conexão
+### Connection object
 
 ```json
 {
   "id": "9ce35207-e415-4518-8783-4533f25568d8",
-  "name": "comercial",
-  "tenant": "Minha Empresa",
+  "name": "sales",
+  "tenant": "My Company",
   "jid": "5511999998888:51@s.whatsapp.net",
   "status": "connected",
   "statusReason": "",
   "autoConnect": true,
   "qrCount": 0,
   "settings": {
-    "webhookUrl": "https://meu-sistema.exemplo/webhook",
+    "webhookUrl": "https://my-system.example/webhook",
     "events": ["MESSAGE", "CONNECTION", "QRCODE", "READ_RECEIPT", "PICTURE"],
     "rabbitmq": true,
     "alwaysOnline": false,
@@ -218,228 +220,229 @@ Respostas em JSON. Erros: `{"error": "mensagem"}` (veja [Erros](#9-erros)).
     "ignoreStatus": false,
     "msgRejectCall": ""
   },
-  "proxy": { "protocol": "socks5", "host": "proxy.exemplo.com", "port": "1080", "username": "ana", "hasPassword": true },
+  "proxy": { "protocol": "socks5", "host": "proxy.example.com", "port": "1080", "username": "ana", "hasPassword": true },
   "createdAt": "2026-12-14T09:00:00-03:00",
   "updatedAt": "2026-12-14T09:05:00-03:00",
   "connected": true,
   "loggedIn": true,
-  "profileName": "Nome do perfil"
+  "profileName": "Profile name"
 }
 ```
 
-- `proxy` só aparece quando a conexão tem proxy; a senha nunca é devolvida (`hasPassword` diz se há uma guardada).
-- `profileName` é o nome do perfil da conta, quando conectada.
+- `proxy` only appears when the connection has a proxy; the password is never returned
+  (`hasPassword` tells whether one is stored).
+- `profileName` is the account's profile name, when connected.
 
-### Configurações (`settings`)
+### Settings (`settings`)
 
-| Campo | Tipo | Descrição |
+| Field | Type | Description |
 |---|---|---|
-| `tenant` | texto (até 64) | Nome da empresa dona da conexão. Vai em todo evento e no nome da fila `descriptive`. |
-| `webhookUrl` | URL http(s) | Para onde os eventos são enviados por POST. Vazio = sem webhook. |
-| `events` | lista | Eventos assinados ([lista](#assinaturas)). Vazio = padrão `MESSAGE, CONNECTION, QRCODE, READ_RECEIPT, PICTURE`. |
-| `rabbitmq` | bool | Publica os eventos no RabbitMQ (exige `AMQP_URL`). |
-| `alwaysOnline` | bool | `true`: fica "online" o tempo todo. `false` (recomendado): avisa "offline" ao conectar e só fica online durante o "digitando"; volta a offline 10 s depois. Conta online direto faz o celular do dono parar de receber notificações. Com `false`, a conexão também fica online por alguns segundos a cada 20 h, para o WhatsApp não desligar o aparelho vinculado por falta de uso. |
-| `rejectCall` | bool | Recusa chamadas de voz/vídeo automaticamente. |
-| `readMessages` | bool | Marca como lidas as mensagens recebidas. |
-| `ignoreGroups` | bool | Não publica eventos de grupos. |
-| `ignoreStatus` | bool | Não publica eventos de status (stories). |
-| `msgRejectCall` | texto | Mensagem enviada a quem ligou quando `rejectCall` recusa a chamada. |
+| `tenant` | text (up to 64) | Name of the company that owns the connection. Goes in every event and in the `descriptive` queue name. |
+| `webhookUrl` | http(s) URL | Where events are POSTed. Empty = no webhook. |
+| `events` | list | Subscribed events ([list](#subscriptions)). Empty = default `MESSAGE, CONNECTION, QRCODE, READ_RECEIPT, PICTURE`. |
+| `rabbitmq` | bool | Publishes events to RabbitMQ (requires `AMQP_URL`). |
+| `alwaysOnline` | bool | `true`: stays "online" all the time. `false` (recommended): announces "offline" on connect and is online only while "typing"; back to offline 10 s later. An account that is always online makes the owner's phone stop receiving notifications. With `false`, the connection also goes online for a few seconds every 20 h, so the linked device is not removed for inactivity. |
+| `rejectCall` | bool | Rejects voice/video calls automatically. |
+| `readMessages` | bool | Marks incoming messages as read. |
+| `ignoreGroups` | bool | Does not publish group events. |
+| `ignoreStatus` | bool | Does not publish status (stories) events. |
+| `msgRejectCall` | text | Message sent to the caller when `rejectCall` rejects the call. |
 
-### Rotas
+### Routes
 
-| Método e caminho | Chave | Descrição |
+| Method and path | Key | Description |
 |---|---|---|
-| `GET /health` | nenhuma | Saúde, versão e banco: `200` com `{"status":"ok","database":"ok","version":"1.0.0","panel":"index-AbC123.js"}`; `503` se o banco não responder em 2 s (usado pelo healthcheck do Docker). `panel` é o arquivo principal do painel embutido: o painel aberto compara com o seu e se atualiza quando muda. |
-| `GET /metrics` | global ou `METRICS_KEY` | Números do servidor no formato do Prometheus. Ver [docs/producao.md](producao.md#métricas). |
-| `POST /instances` | global | Cria uma conexão. |
-| `GET /instances` | global | Lista as conexões. |
-| `GET /instances/{id}` | global ou da conexão | Dados de uma conexão. |
-| `DELETE /instances/{id}` | global | Apaga a conexão: sai do aparelho, apaga as chaves, os eventos dela parados na fila de saída e as **filas dela no RabbitMQ** (com o que estiver nelas). Se o RabbitMQ estiver fora, as filas são apagadas depois, sozinhas (de hora em hora). |
-| `PUT /instances/{id}/settings` | global ou da conexão | Troca empresa, webhook, eventos, RabbitMQ e opções. Vale na hora. O corpo substitui todas as configurações. |
-| `PUT /instances/{id}/proxy` | global ou da conexão | Grava, troca ou remove o proxy. Vale a partir da próxima conexão. |
-| `GET /instances/{id}/token` | global ou da conexão | Mostra a chave da conexão. |
-| `POST /instances/{id}/token` | global | Gera uma chave nova (a antiga deixa de valer). |
-| `POST /instances/{id}/connect` | global ou da conexão | Conecta (QR ou código de pareamento). |
-| `GET /instances/{id}/qr` | global ou da conexão | QR code atual em texto. |
-| `GET /instances/{id}/qr.png` | global ou da conexão | QR code atual em imagem PNG. |
-| `POST /instances/{id}/disconnect` | global ou da conexão | Desliga sem apagar a sessão (não volta sozinha na subida). |
-| `POST /instances/{id}/logout` | global ou da conexão | Sai do aparelho e apaga as chaves (precisa parear de novo). |
-| `POST /instances/{id}/send/text` | global ou da conexão | Envia um texto. |
+| `GET /health` | none | Health, version and database: `200` with `{"status":"ok","database":"ok","version":"1.0.0","panel":"index-AbC123.js"}`; `503` if the database does not answer within 2 s (used by the Docker healthcheck). `panel` is the main file of the embedded panel: an open panel compares it with its own and refreshes when it changes. |
+| `GET /metrics` | global or `METRICS_KEY` | Server numbers in Prometheus format. See [production.md](production.md#metrics). |
+| `POST /instances` | global | Creates a connection. |
+| `GET /instances` | global | Lists the connections. |
+| `GET /instances/{id}` | global or connection | Data of one connection. |
+| `DELETE /instances/{id}` | global | Deletes the connection: logs out of the device, deletes the keys, its events waiting in the outbox and **its RabbitMQ queues** (with whatever is in them). If RabbitMQ is down, the queues are deleted later on their own (hourly). |
+| `PUT /instances/{id}/settings` | global or connection | Changes tenant, webhook, events, RabbitMQ and options. Takes effect immediately. The body replaces all settings. |
+| `PUT /instances/{id}/proxy` | global or connection | Saves, changes or removes the proxy. Takes effect from the next connection. |
+| `GET /instances/{id}/token` | global or connection | Shows the connection key. |
+| `POST /instances/{id}/token` | global | Generates a new key (the old one stops working). |
+| `POST /instances/{id}/connect` | global or connection | Connects (QR or pairing code). |
+| `GET /instances/{id}/qr` | global or connection | Current QR code as text. |
+| `GET /instances/{id}/qr.png` | global or connection | Current QR code as a PNG image. |
+| `POST /instances/{id}/disconnect` | global or connection | Turns off without deleting the session (does not come back on its own at startup). |
+| `POST /instances/{id}/logout` | global or connection | Logs out of the device and deletes the keys (must pair again). |
+| `POST /instances/{id}/send/text` | global or connection | Sends a text. |
 
-#### `POST /instances` — criar
+#### `POST /instances` — create
 
-Corpo: `name` (obrigatório; 1 a 64 letras, números, `.`, `-` ou `_`), `token`
-(opcional; 16 a 128 caracteres sem espaço; vazio = gerado), `proxy` (opcional,
-[formato abaixo](#put-instancesidproxy--proxy)) e as [configurações](#configurações-settings).
+Body: `name` (required; 1 to 64 letters, digits, `.`, `-` or `_`), `token`
+(optional; 16 to 128 characters without spaces; empty = generated), `proxy` (optional,
+[format below](#put-instancesidproxy--proxy)) and the [settings](#settings-settings).
 
 ```bash
 curl -X POST http://localhost:8095/instances \
   -H "apikey: $GLOBAL_API_KEY" -H "Content-Type: application/json" \
-  -d '{"name":"comercial","tenant":"Minha Empresa","webhookUrl":"https://meu-sistema.exemplo/webhook","rabbitmq":true}'
+  -d '{"name":"sales","tenant":"My Company","webhookUrl":"https://my-system.example/webhook","rabbitmq":true}'
 ```
 
-Resposta `201`: `{"instance": {...}, "token": "<chave-da-conexão>"}`.
-Erros: `400` (nome, token, URL ou evento inválido), `409` (chave já usada).
+Response `201`: `{"instance": {...}, "token": "<connection-key>"}`.
+Errors: `400` (invalid name, token, URL or event), `409` (key already in use).
 
 #### `PUT /instances/{id}/proxy` — proxy
 
 ```json
-{ "protocol": "socks5", "host": "proxy.exemplo.com", "port": "1080", "username": "ana", "password": "senha" }
+{ "protocol": "socks5", "host": "proxy.example.com", "port": "1080", "username": "ana", "password": "secret" }
 ```
 
-- `protocol`: `http` (padrão), `https` ou `socks5`; `port` de 1 a 65535; usuário e senha opcionais.
-- `password` vazio com o mesmo `username` **mantém** a senha guardada.
-- `host` vazio **remove** o proxy.
-- A senha fica criptografada no banco (como a chave da conexão).
-- O proxy vale para a conexão e para o envio/recebimento de mídias, a partir da próxima conexão.
+- `protocol`: `http` (default), `https` or `socks5`; `port` from 1 to 65535; user and password optional.
+- An empty `password` with the same `username` **keeps** the stored password.
+- An empty `host` **removes** the proxy.
+- The password is stored encrypted in the database (like the connection key).
+- The proxy is used for the connection and for media upload/download, from the next connection on.
 
-Resposta `200`: o [objeto conexão](#objeto-conexão). Erro `400` com o motivo (protocolo, host ou porta inválidos).
+Response `200`: the [connection object](#connection-object). Error `400` with the reason (invalid protocol, host or port).
 
-#### `POST /instances/{id}/connect` — conectar
+#### `POST /instances/{id}/connect` — connect
 
-Corpo opcional: `{"phone": "5511999998888"}` para parear por **código** em vez de QR.
+Optional body: `{"phone": "5511999998888"}` to pair with a **code** instead of a QR.
 
-Resposta `200`: `{"instance": {...}, "pairingCode": "ABCD-EFGH"}` (`pairingCode` só
-quando `phone` foi enviado). Sem `phone`, leia o QR em `/qr` ou `/qr.png`.
+Response `200`: `{"instance": {...}, "pairingCode": "ABCD-EFGH"}` (`pairingCode` only
+when `phone` was sent). Without `phone`, read the QR at `/qr` or `/qr.png`.
 
 #### `GET /instances/{id}/qr`
 
-Resposta `200`: `{"code": "<texto do QR>", "count": 2, "maxCount": 4}`, onde `count` é quantos QR
-já foram gerados nesta rodada e `maxCount` o limite (`QR_MAX_CODES`). `409` se a conexão não está esperando pareamento.
+Response `200`: `{"code": "<QR text>", "count": 2, "maxCount": 4}`, where `count` is how many QR codes
+were generated in this round and `maxCount` is the limit (`QR_MAX_CODES`). `409` if the connection is not waiting for pairing.
 
 #### `GET /instances/{id}/qr.png`
 
-Imagem PNG 320×320. `404` se não há QR disponível agora.
+PNG image, 320×320. `404` if no QR is available right now.
 
 #### `POST /instances/{id}/send/text`
 
 ```json
-{ "to": "5511999998888", "text": "Olá!" }
+{ "to": "5511999998888", "text": "Hello!" }
 ```
 
-`to` aceita número com DDI ou JID (`...@s.whatsapp.net`, `...@g.us`, `...@lid`).
-Resposta `200`: `{"id": "3EB0...", "timestamp": "2026-12-14T09:10:00-03:00"}`.
-Para os outros tipos de mensagem, use a [API compatível](#63-envio-send).
+`to` accepts a number with country code or a JID (`...@s.whatsapp.net`, `...@g.us`, `...@lid`).
+Response `200`: `{"id": "3EB0...", "timestamp": "2026-12-14T09:10:00-03:00"}`.
+For the other message types, use the [compatible API](#63-sending-send).
 
 ---
 
-### Diagnóstico e operação
+### Diagnostics and operations
 
-**O que fica guardado:** o checklist é calculado na hora (não é guardado). O **histórico de status**
-fica no banco por **7 dias** (limpeza diária automática) e o diagnóstico mostra as **15** mudanças mais
-recentes. Os **logs** ficam em memória, nos últimos 2.000 registros do servidor (somem ao reiniciar), e o
-diagnóstico mostra os **40** mais recentes da conexão. Ou seja, a tela não cresce sem fim; o botão
-**Limpar** (`DELETE /instances/{id}/diagnostics`) apaga o histórico e os logs da conexão na hora.
+**What is kept:** the checklist is computed on demand (not stored). The **status history**
+is kept in the database for **7 days** (automatic daily cleanup) and the diagnostics show the **15** most
+recent changes. **Logs** are kept in memory, the last 2,000 server records (lost on restart), and the
+diagnostics show the connection's **40** most recent. So the screen does not grow forever; the
+**Clear** button (`DELETE /instances/{id}/diagnostics`) deletes the connection's history and logs right away.
 
-| Método e caminho | Chave | Descrição |
+| Method and path | Key | Description |
 |---|---|---|
-| `GET /server/status` | global | Versão, tempo no ar, memória, conexões por status, RabbitMQ (configurado/conectado), eventos parados na fila e configurações (ffmpeg, nome das filas, limite de QR, painel, MCP). |
-| `GET /server/settings` | global | Se o MCP está ligado e em só leitura (`mcpEnabled`, `mcpReadOnly`) e o limite das filas (`queueMaxLength`, 0 = sem limite). |
-| `GET /server/events` | global | Eventos em tempo real para o painel (SSE): `ready`, `instance` (`{kind, id}`) a cada mudança numa conexão, `resync` e `: ping` a cada 25 s. Ver [Painel em tempo real](#painel-em-tempo-real-e-versão-nova). |
-| `GET /server/resources` | global | CPU, memória e disco do serviço, do contêiner e da máquina (no Linux). |
-| `GET /server/queues` | global | Filas do RabbitMQ: mensagens, consumidores, estado e o limite por fila. |
-| `DELETE /server/queues/{name}/messages` | global | Esvazia uma fila (apaga as mensagens prontas; a fila continua). |
-| `GET /server/mcp-audit` | global | Auditoria do MCP (90 dias); `limit` e `q` na query. |
-| `POST /server/restart` | global | Reinicia o serviço (202; encerra com calma e o Docker sobe de novo). |
-| `PUT /server/settings` | global | Liga/desliga o MCP e o só leitura e troca o limite das filas, na hora e sem reiniciar. Campos ausentes ficam como estão. Ver [Limite das filas do RabbitMQ](#limite-das-filas-do-rabbitmq). |
-| `GET /logs` | global | Últimos registros (até 2.000 em memória), **sem senhas nem chaves**. Filtros na query: `instance` (nome ou ID), `level` (`debug`, `info`, `warn`, `error`), `q` (texto), `since` (`30m`, `2h` ou data RFC 3339), `limit` (até 1000). |
-| `GET /outbox` | global | Eventos parados na fila de saída por conexão e destino: quantidade, o mais antigo, tentativas e último erro. Filtro: `instance` (ID). |
-| `GET /instances/{id}/logs` | global ou da conexão | Os mesmos filtros de `/logs`, só desta conexão. |
-| `GET /instances/{id}/history` | global ou da conexão | Mudanças de status dos **últimos 7 dias** (conectou, caiu, QR, QR expirou, saiu do aparelho…), da mais recente para a mais antiga. `limit` até 500. |
-| `GET /instances/{id}/diagnostics` | global ou da conexão | **Checklist da conexão** (veja abaixo). |
-| `DELETE /instances/{id}/diagnostics` | global ou da conexão | **Limpa o diagnóstico:** apaga o histórico de status da conexão e os logs dela em memória (`{"history": 12, "logs": 38}` = quantos apagou). Não mexe na conexão. |
-| `POST /instances/{id}/reconnect` | global ou da conexão | Derruba e abre de novo a conexão. |
-| `POST /instances/{id}/webhook/test` | global ou da conexão | Manda um evento `WebhookTest` (mesmo envelope dos eventos reais) direto ao webhook e devolve `{ok, status, ms, error, response}`. |
+| `GET /server/status` | global | Version, uptime, memory, connections by status, RabbitMQ (configured/connected), events waiting in the outbox and settings (ffmpeg, queue naming, QR limit, panel, MCP). |
+| `GET /server/settings` | global | Whether MCP is on and read-only (`mcpEnabled`, `mcpReadOnly`) and the queue limit (`queueMaxLength`, 0 = no limit). |
+| `GET /server/events` | global | Real-time events for the panel (SSE): `ready`, `instance` (`{kind, id}`) on every change to a connection, `resync` and `: ping` every 25 s. See [Real-time panel](#real-time-panel-and-new-version). |
+| `GET /server/resources` | global | CPU, memory and disk of the service, the container and the machine (on Linux). |
+| `GET /server/queues` | global | RabbitMQ queues: messages, consumers, state and the per-queue limit. |
+| `DELETE /server/queues/{name}/messages` | global | Purges a queue (deletes the ready messages; the queue stays). |
+| `GET /server/mcp-audit` | global | MCP audit log (90 days); `limit` and `q` in the query. |
+| `POST /server/restart` | global | Restarts the service (202; shuts down gracefully and Docker starts it again). |
+| `PUT /server/settings` | global | Turns MCP and read-only on/off and changes the queue limit, immediately and without a restart. Missing fields stay as they are. See [RabbitMQ queue limit](#rabbitmq-queue-limit). |
+| `GET /logs` | global | Latest records (up to 2,000 in memory), **without passwords or keys**. Query filters: `instance` (name or ID), `level` (`debug`, `info`, `warn`, `error`), `q` (text), `since` (`30m`, `2h` or an RFC 3339 date), `limit` (up to 1000). |
+| `GET /outbox` | global | Events waiting in the outbox per connection and destination: count, oldest, attempts and last error. Filter: `instance` (ID). |
+| `GET /instances/{id}/logs` | global or connection | Same filters as `/logs`, only for this connection. |
+| `GET /instances/{id}/history` | global or connection | Status changes in the **last 7 days** (connected, dropped, QR, QR expired, logged out…), newest first. `limit` up to 500. |
+| `GET /instances/{id}/diagnostics` | global or connection | **Connection checklist** (see below). |
+| `DELETE /instances/{id}/diagnostics` | global or connection | **Clears the diagnostics:** deletes the connection's status history and its in-memory logs (`{"history": 12, "logs": 38}` = how many were deleted). Does not touch the connection. |
+| `POST /instances/{id}/reconnect` | global or connection | Drops and reopens the connection. |
+| `POST /instances/{id}/webhook/test` | global or connection | Sends a `WebhookTest` event (same envelope as real events) straight to the webhook and returns `{ok, status, ms, error, response}`. |
 
-**Diagnóstico** (`GET /instances/{id}/diagnostics`) devolve `status` (`ok`, `warn` ou
-`fail`), `summary`, `checks` (cada um com `label`, `status`, `detail` e `hint` = o que
-fazer), `history` (últimas mudanças), `pending` (eventos parados) e `recentLogs`. Os itens:
+**Diagnostics** (`GET /instances/{id}/diagnostics`) return `status` (`ok`, `warn` or
+`fail`), `summary`, `checks` (each with `label`, `status`, `detail` and `hint` = what
+to do), `history` (latest changes), `pending` (waiting events) and `recentLogs`. The items:
 
-| Item | O que verifica |
+| Item | What it checks |
 |---|---|
-| Sessão pareada | se há sessão salva (número) |
-| Conectada agora | se está no ar; senão, por quê (QR, reconectando, saiu do aparelho, QR expirou, bloqueio, aberta em outro lugar, parada) |
-| Volta sozinha ao reiniciar | se reconecta na subida do serviço |
-| Quedas nas últimas 24 h | quantas vezes caiu e foi reconectando (0 ok, até 3 atenção, mais = instável) |
-| Destino dos eventos | avisa se não há webhook nem RabbitMQ |
-| Webhook responde | um `HEAD` no endereço (sem mandar evento); para um envio de verdade use `webhook/test` |
-| RabbitMQ | ligado na conexão, mas sem `AMQP_URL`; conectado; ou falhando com eventos esperando |
-| Eventos parados na fila | quantos, desde quando e o último erro (vira falha depois de 30 min) |
-| Proxy | qual está em uso |
-| Eventos enviados | a assinatura atual |
-| Avisos e erros (30 min) | quantos registros de aviso/erro a conexão teve |
+| Paired session | whether a session (number) is stored |
+| Connected now | whether it is online; if not, why (QR, reconnecting, logged out, QR expired, ban, opened elsewhere, stopped) |
+| Comes back on restart | whether it reconnects when the service starts |
+| Drops in the last 24 h | how many times it dropped and reconnected (0 ok, up to 3 warning, more = unstable) |
+| Event destination | warns if there is neither webhook nor RabbitMQ |
+| Webhook responds | a `HEAD` on the address (no event sent); for a real delivery use `webhook/test` |
+| RabbitMQ | enabled on the connection but no `AMQP_URL`; connected; or failing with events waiting |
+| Events waiting in the outbox | how many, since when and the last error (becomes a failure after 30 min) |
+| Proxy | which one is in use |
+| Events sent | the current subscription |
+| Warnings and errors (30 min) | how many warning/error records the connection had |
 
-O histórico de status fica em `ic_instance_events` e é apagado depois de 7 dias.
+The status history is stored in `ic_instance_events` and deleted after 7 days.
 
-## 6. API compatível (formato Evolution Go)
+## 6. Compatible API (Evolution Go format)
 
-Mesmos caminhos, corpos e respostas da Evolution Go, para quem já tem um cliente
-nesse formato.
+Same paths, bodies and responses as Evolution Go, for those who already have a client
+in that format.
 
-- Cabeçalho `apikey`: a **chave da conexão** (ou a global, nas rotas de administração).
-- Sucesso: `{"message": "success", "data": ...}`.
-- Erro: `{"error": "mensagem"}` (mensagens em inglês, como na Evolution Go).
+- `apikey` header: the **connection key** (or the global key, on the admin routes).
+- Success: `{"message": "success", "data": ...}`.
+- Error: `{"error": "message"}` (messages in English, as in Evolution Go).
 
-### 6.1 Instância (`/instance`)
+### 6.1 Instance (`/instance`)
 
-| Método e caminho | Chave | Descrição |
+| Method and path | Key | Description |
 |---|---|---|
-| `POST /instance/create` | global | Cria uma conexão com a chave escolhida. |
-| `GET /instance/all` | global | Lista as conexões. |
-| `GET /instance/info/{id}` | global | Dados de uma conexão. |
-| `DELETE /instance/delete/{id}` | global | Apaga a conexão (igual a `DELETE /instances/{id}`, inclusive as filas no RabbitMQ). |
-| `POST /instance/forcereconnect/{id}` | global ou da conexão | Reconecta usando a sessão guardada do número. |
-| `POST /instance/connect` | da conexão | Grava webhook/eventos/RabbitMQ e conecta. |
-| `GET /instance/qr` | da conexão | QR code atual. |
-| `GET /instance/status` | da conexão | Se está conectada. |
-| `POST /instance/disconnect` | da conexão | Desliga sem apagar a sessão. |
-| `POST /instance/reconnect` | da conexão | Derruba e abre de novo. |
-| `DELETE /instance/logout` | da conexão | Sai do aparelho e apaga as chaves. |
-| `GET /instance/{id}/advanced-settings` | da conexão | Opções avançadas. |
-| `PUT /instance/{id}/advanced-settings` | da conexão | Troca as opções avançadas. |
+| `POST /instance/create` | global | Creates a connection with the chosen key. |
+| `GET /instance/all` | global | Lists the connections. |
+| `GET /instance/info/{id}` | global | Data of one connection. |
+| `DELETE /instance/delete/{id}` | global | Deletes the connection (same as `DELETE /instances/{id}`, including the RabbitMQ queues). |
+| `POST /instance/forcereconnect/{id}` | global or connection | Reconnects using the stored session of the number. |
+| `POST /instance/connect` | connection | Saves webhook/events/RabbitMQ and connects. |
+| `GET /instance/qr` | connection | Current QR code. |
+| `GET /instance/status` | connection | Whether it is connected. |
+| `POST /instance/disconnect` | connection | Turns off without deleting the session. |
+| `POST /instance/reconnect` | connection | Drops and reopens. |
+| `DELETE /instance/logout` | connection | Logs out of the device and deletes the keys. |
+| `GET /instance/{id}/advanced-settings` | connection | Advanced options. |
+| `PUT /instance/{id}/advanced-settings` | connection | Changes the advanced options. |
 
 #### `POST /instance/create`
 
 ```json
 {
-  "name": "Comercial",
-  "token": "chave-escolhida-com-16-a-128-caracteres",
-  "tenant": "Minha Empresa",
+  "name": "Sales",
+  "token": "chosen-key-with-16-to-128-characters",
+  "tenant": "My Company",
   "advancedSettings": {
-    "alwaysOnline": false, "rejectCall": true, "msgRejectCall": "Não atendemos ligações.",
+    "alwaysOnline": false, "rejectCall": true, "msgRejectCall": "We do not take calls.",
     "readMessages": false, "ignoreGroups": true, "ignoreStatus": true
   }
 }
 ```
 
-`name` é obrigatório (até 100 caracteres, pode repetir entre conexões); `token` é
-obrigatório e único. Resposta: o [objeto instância](#objeto-instância-formato-evolution-go).
+`name` is required (up to 100 characters, may repeat across connections); `token` is
+required and unique. Response: the [instance object](#instance-object-evolution-go-format).
 
-#### Objeto instância (formato Evolution Go)
+#### Instance object (Evolution Go format)
 
 ```json
 {
-  "id": "9ce35207-...", "name": "Comercial", "token": "<chave>",
-  "webhook": "https://meu-sistema.exemplo/webhook", "rabbitmqEnable": "enabled",
+  "id": "9ce35207-...", "name": "Sales", "token": "<key>",
+  "webhook": "https://my-system.example/webhook", "rabbitmqEnable": "enabled",
   "websocketEnable": "", "natsEnable": "",
   "jid": "5511999998888:51@s.whatsapp.net",
-  "qrcode": "data:image/png;base64,...|<texto do QR>",
+  "qrcode": "data:image/png;base64,...|<QR text>",
   "connected": true, "expiration": 0, "disconnect_reason": "",
   "events": "MESSAGE,CONNECTION,QRCODE", "os_name": "Inova Conecta",
   "proxy": "", "client_name": "", "createdAt": "2026-12-14T09:00:00-03:00",
   "alwaysOnline": false, "rejectCall": false, "msgRejectCall": "",
   "readMessages": false, "ignoreGroups": false, "ignoreStatus": false,
-  "tenant": "Minha Empresa", "status": "connected"
+  "tenant": "My Company", "status": "connected"
 }
 ```
 
-`tenant` e `status` são extras do Inova Conecta Go.
+`tenant` and `status` are Inova Conecta Go extras.
 
 #### `POST /instance/connect`
 
 ```json
 {
-  "webhookUrl": "https://meu-sistema.exemplo/webhook",
+  "webhookUrl": "https://my-system.example/webhook",
   "subscribe": ["MESSAGE", "SEND_MESSAGE", "READ_RECEIPT", "CONNECTION", "QRCODE"],
   "rabbitmqEnable": "enabled",
   "phone": "",
@@ -447,53 +450,53 @@ obrigatório e único. Resposta: o [objeto instância](#objeto-instância-format
 }
 ```
 
-- Campo ausente mantém o valor salvo; `rabbitmqEnable: "enabled"` liga o RabbitMQ.
-- `phone` (opcional) pede código de pareamento em vez de QR.
-- Com a conexão já aberta, só atualiza as configurações (não derruba).
-- `history` (opcional, só do Inova Conecta Go): [importação de conversas](#importação-de-conversas-histórico)
-  no **próximo pareamento**. Datas em `AAAA-MM-DD` (o dia inteiro), `AAAA-MM-DDTHH:MM`
-  ou RFC3339; `to` vazio = até agora; `groups` inclui conversas de grupo. `null` (ou `{}`)
-  cancela o pedido; ausente mantém. O pedido aparece no objeto da conexão
-  (`GET /instances/{id}`) como `historyImport` e é apagado quando a importação termina.
+- A missing field keeps the saved value; `rabbitmqEnable: "enabled"` turns RabbitMQ on.
+- `phone` (optional) requests a pairing code instead of a QR.
+- With the connection already open, it only updates the settings (does not drop it).
+- `history` (optional, Inova Conecta Go only): [chat history import](#chat-history-import)
+  on the **next pairing**. Dates as `YYYY-MM-DD` (the whole day), `YYYY-MM-DDTHH:MM`
+  or RFC3339; empty `to` = until now; `groups` includes group chats. `null` (or `{}`)
+  cancels the request; missing keeps it. The request appears in the connection object
+  (`GET /instances/{id}`) as `historyImport` and is deleted when the import finishes.
 
-Resposta: `{"jid": "...", "webhookUrl": "...", "eventString": "MESSAGE,...", "pairingCode": "..."}`.
+Response: `{"jid": "...", "webhookUrl": "...", "eventString": "MESSAGE,...", "pairingCode": "..."}`.
 
 #### `GET /instance/qr`
 
-Resposta: `{"qrcode": "data:image/png;base64,...", "code": "<texto do QR>"}`.
-Erros: `session already logged in`, `qr code not available yet`.
+Response: `{"qrcode": "data:image/png;base64,...", "code": "<QR text>"}`.
+Errors: `session already logged in`, `qr code not available yet`.
 
 #### `GET /instance/status`
 
-Resposta: `{"Connected": true, "LoggedIn": true, "Name": "Nome do perfil"}`.
+Response: `{"Connected": true, "LoggedIn": true, "Name": "Profile name"}`.
 
 #### `POST /instance/forcereconnect/{id}`
 
-Corpo: `{"number": "5511999998888"}`. Procura a sessão guardada desse número (com ou
-sem o 9º dígito) e reconecta.
+Body: `{"number": "5511999998888"}`. Looks up the stored session of that number (with or
+without the Brazilian 9th digit) and reconnects.
 
-#### Opções avançadas
+#### Advanced options
 
-Corpo e resposta: `alwaysOnline`, `rejectCall`, `msgRejectCall`, `readMessages`,
-`ignoreGroups`, `ignoreStatus` (mesmo significado das [configurações](#configurações-settings);
-`msgRejectCall` é o texto enviado a quem ligou quando a chamada é recusada).
+Body and response: `alwaysOnline`, `rejectCall`, `msgRejectCall`, `readMessages`,
+`ignoreGroups`, `ignoreStatus` (same meaning as the [settings](#settings-settings);
+`msgRejectCall` is the text sent to the caller when the call is rejected).
 
-### 6.2 Campos comuns dos envios
+### 6.2 Common send fields
 
-Todas as rotas `/send/*` aceitam:
+All `/send/*` routes accept:
 
-| Campo | Tipo | Descrição |
+| Field | Type | Description |
 |---|---|---|
-| `number` | texto | Destino: número com DDI, ou JID (`@s.whatsapp.net`, `@g.us`, `@lid`). Obrigatório. |
-| `formatJid` | bool | `true` aplica a [regra do país](#7-números-e-destinatários) ao número. |
-| `id` | texto | ID próprio para a mensagem (opcional). |
-| `delay` | número (ms) | Mostra "digitando..." antes de enviar (máx. 30 s). |
-| `quoted` | objeto | Responder a uma mensagem: `{"messageId": "...", "participant": "<JID de quem enviou>", "text": "<texto da citada>", "fromMe": false}`. `text` (ou `message`, a mensagem completa no formato dos eventos) aparece como prévia e faz a citação abrir a original ao tocar; sem ele a citação sai vazia. Sem `participant`: `fromMe: true` usa o número da conexão; em conversa individual, o contato. |
-| `mentionedJid` | lista | JIDs mencionados. |
-| `mentionAll` | bool | Menciona todos do grupo. |
-| `forwardingScore` | número | Marca como encaminhada. |
+| `number` | text | Recipient: number with country code, or JID (`@s.whatsapp.net`, `@g.us`, `@lid`). Required. |
+| `formatJid` | bool | `true` applies the [country rule](#7-numbers-and-recipients) to the number. |
+| `id` | text | Your own ID for the message (optional). |
+| `delay` | number (ms) | Shows "typing..." before sending (max. 30 s). |
+| `quoted` | object | Reply to a message: `{"messageId": "...", "participant": "<sender JID>", "text": "<quoted text>", "fromMe": false}`. `text` (or `message`, the full message in the event format) shows as the preview and makes the quote open the original when tapped; without it the quote is empty. Without `participant`: `fromMe: true` uses the connection's number; in a one-to-one chat, the contact. |
+| `mentionedJid` | list | Mentioned JIDs. |
+| `mentionAll` | bool | Mentions everyone in the group. |
+| `forwardingScore` | number | Marks as forwarded. |
 
-Resposta de todo envio:
+Response of every send:
 
 ```json
 {
@@ -501,32 +504,32 @@ Resposta de todo envio:
   "data": {
     "Info": { "ID": "3EB0B624E97D99B205EB8D", "Chat": "...", "Sender": "...",
               "IsFromMe": true, "IsGroup": false, "Timestamp": "...", "Type": "ExtendedTextMessage" },
-    "Message": { ... mensagem enviada ... }
+    "Message": { ... message sent ... }
   }
 }
 ```
 
-`data.Info.ID` é o ID da mensagem (use em reação, edição, exclusão e no status).
+`data.Info.ID` is the message ID (use it for reactions, edits, deletes and status).
 
-### 6.3 Envio (`/send`)
+### 6.3 Sending (`/send`)
 
-| Método e caminho | Descrição |
+| Method and path | Description |
 |---|---|
-| `POST /send/text` | Texto. |
-| `POST /send/media` | Foto, vídeo, vídeo redondo, áudio (voz) ou documento — JSON ou multipart. |
-| `POST /send/sticker` | Figurinha. |
-| `POST /send/location` | Localização. |
-| `POST /send/contact` | Cartão de contato. |
-| `POST /send/poll` | Enquete. |
-| `POST /send/link` | Texto com prévia de link. |
-| `POST /send/button` | Botões (resposta, link, copiar, ligar, Pix). |
-| `POST /send/carousel` | Carrossel de cards com foto/vídeo e botões. |
-| `POST /send/list` | **Não suportada** (responde `501`; veja [limites](#10-limites-e-comportamentos)). |
+| `POST /send/text` | Text. |
+| `POST /send/media` | Photo, video, round video, audio (voice note) or document — JSON or multipart. |
+| `POST /send/sticker` | Sticker. |
+| `POST /send/location` | Location. |
+| `POST /send/contact` | Contact card. |
+| `POST /send/poll` | Poll. |
+| `POST /send/link` | Text with link preview. |
+| `POST /send/button` | Buttons (reply, link, copy, call, Pix). |
+| `POST /send/carousel` | Carousel of cards with photo/video and buttons. |
+| `POST /send/list` | **Not supported** (returns `501`; see [limits](#10-limits-and-behavior)). |
 
 #### `POST /send/text`
 
 ```json
-{ "number": "5511999998888", "text": "Olá! *negrito* _itálico_", "formatJid": true }
+{ "number": "5511999998888", "text": "Hello! *bold* _italic_", "formatJid": true }
 ```
 
 #### `POST /send/media` (JSON)
@@ -535,42 +538,42 @@ Resposta de todo envio:
 {
   "number": "5511999998888",
   "type": "image",
-  "url": "https://exemplo.com/foto.jpg",
-  "caption": "Legenda",
-  "filename": "foto.jpg",
+  "url": "https://example.com/photo.jpg",
+  "caption": "Caption",
+  "filename": "photo.jpg",
   "mimetype": "image/jpeg"
 }
 ```
 
-- `type`: `image`, `video`, `ptv` (vídeo redondo), `audio` (vai sempre como mensagem
-  de voz) ou `document`.
-- `url`: endereço http(s), data URI (`data:image/png;base64,...`) **ou base64 puro**.
-- `caption`: legenda (foto, vídeo e documento).
-- `filename` (ou `fileName`): nome do documento.
-- `mimetype` (ou `mimeType`): tipo informado; no documento, vale mais que a extensão.
+- `type`: `image`, `video`, `ptv` (round video), `audio` (always sent as a voice
+  note) or `document`.
+- `url`: http(s) address, data URI (`data:image/png;base64,...`) **or plain base64**.
+- `caption`: caption (photo, video and document).
+- `filename` (or `fileName`): document name.
+- `mimetype` (or `mimeType`): declared type; for documents it takes precedence over the extension.
 
 #### `POST /send/media` (multipart)
 
-Campos do formulário: `file` (o arquivo), `number`, `type`, e opcionalmente
+Form fields: `file` (the file), `number`, `type`, and optionally
 `caption`, `filename`, `mimetype`, `formatJid` (`"true"`/`"false"`), `id`, `delay`,
-`mentionAll`, `mentionedJid` (vários ou separados por vírgula) e `quoted` (JSON
-`{"messageId":"...","participant":"..."}`, ou os campos `quoted.messageId` e
+`mentionAll`, `mentionedJid` (repeated or comma-separated) and `quoted` (JSON
+`{"messageId":"...","participant":"..."}`, or the fields `quoted.messageId` and
 `quoted.participant`).
 
 ```bash
-curl -X POST http://localhost:8095/send/media -H "apikey: $TOKEN_DA_CONEXAO" \
-  -F number=5511999998888 -F type=document -F caption="Seu boleto" \
-  -F file=@boleto.pdf
+curl -X POST http://localhost:8095/send/media -H "apikey: $CONNECTION_KEY" \
+  -F number=5511999998888 -F type=document -F caption="Your invoice" \
+  -F file=@invoice.pdf
 ```
 
 #### `POST /send/sticker`
 
 ```json
-{ "number": "5511999998888", "sticker": "https://exemplo.com/figurinha.png" }
+{ "number": "5511999998888", "sticker": "https://example.com/sticker.png" }
 ```
 
-`sticker` aceita URL, data URI ou base64. WebP vai como veio; PNG/JPG viram WebP
-512×512; **GIF vira figurinha animada** (até 6 s). Sem ffmpeg, só WebP.
+`sticker` accepts a URL, data URI or base64. WebP is sent as is; PNG/JPG become 512×512
+WebP; **GIF becomes an animated sticker** (up to 6 s). Without ffmpeg, WebP only.
 
 #### `POST /send/location`
 
@@ -583,203 +586,203 @@ curl -X POST http://localhost:8095/send/media -H "apikey: $TOKEN_DA_CONEXAO" \
 
 ```json
 { "number": "5511999998888",
-  "vcard": { "fullName": "Maria Silva", "organization": "Loja Exemplo", "phone": "5511988887777" } }
+  "vcard": { "fullName": "Maria Silva", "organization": "Example Store", "phone": "5511988887777" } }
 ```
 
-O cartão sai com o botão "Conversar" quando o telefone tem conta.
+The card shows the "Message" button when the phone has an account.
 
 #### `POST /send/poll`
 
 ```json
-{ "number": "5511999998888", "question": "Qual horário prefere?",
-  "options": ["Manhã", "Tarde", "Noite"], "maxAnswer": 1 }
+{ "number": "5511999998888", "question": "Which time do you prefer?",
+  "options": ["Morning", "Afternoon", "Evening"], "maxAnswer": 1 }
 ```
 
-De 2 a 12 opções diferentes. `maxAnswer`: `1` = uma resposta; `0` = várias.
+From 2 to 12 distinct options. `maxAnswer`: `1` = single answer; `0` = multiple.
 
 #### `POST /send/link`
 
 ```json
-{ "number": "5511999998888", "text": "Veja nosso site: https://exemplo.com",
+{ "number": "5511999998888", "text": "See our website: https://example.com",
   "title": "", "description": "", "imgUrl": "" }
 ```
 
-Título, descrição e imagem são lidos da página (Open Graph) quando não vierem no
-corpo. Se a página não responder, a mensagem sai sem prévia. `url` pode vir à parte:
-se não estiver no texto, é acrescentada ao fim.
+Title, description and image are read from the page (Open Graph) when not given in the
+body. If the page does not respond, the message goes without a preview. `url` may be sent
+separately: if it is not in the text, it is appended at the end.
 
 #### `POST /send/button`
 
 ```json
 {
   "number": "5511999998888",
-  "title": "Confirma o pedido?",
-  "description": "Pedido #123 — R$ 89,90",
-  "footer": "Loja Exemplo",
+  "title": "Confirm the order?",
+  "description": "Order #123 — $89.90",
+  "footer": "Example Store",
   "imageUrl": "",
   "buttons": [
-    { "type": "reply", "id": "sim", "displayText": "Sim" },
-    { "type": "reply", "id": "nao", "displayText": "Não" }
+    { "type": "reply", "id": "yes", "displayText": "Yes" },
+    { "type": "reply", "id": "no", "displayText": "No" }
   ]
 }
 ```
 
-| `type` | Campos | Efeito |
+| `type` | Fields | Effect |
 |---|---|---|
-| `reply` | `displayText`, `id` | Botão de resposta (até 3). |
-| `url` | `displayText`, `url` | Abre o link. |
-| `copy` | `displayText`, `copyCode` | Copia o código. |
-| `call` | `displayText`, `phoneNumber` | Liga para o número. |
-| `pix` | `name`, `key`, `keyType` (`phone`, `email`, `cpf`, `cnpj`, `random`), `currency` | Pix com chave (sozinho na mensagem). |
+| `reply` | `displayText`, `id` | Reply button (up to 3). |
+| `url` | `displayText`, `url` | Opens the link. |
+| `copy` | `displayText`, `copyCode` | Copies the code. |
+| `call` | `displayText`, `phoneNumber` | Calls the number. |
+| `pix` | `name`, `key`, `keyType` (`phone`, `email`, `cpf`, `cnpj`, `random`), `currency` | Pix (Brazilian instant payment) with a key (alone in the message). |
 
-Regras: até 3 botões `reply`; `reply` não se mistura com `url`/`copy`/`call`;
-`pix` vai sozinho. `imageUrl` ou `videoUrl` põem uma mídia no topo.
-O título vai em negrito antes da descrição.
+Rules: up to 3 `reply` buttons; `reply` does not mix with `url`/`copy`/`call`;
+`pix` goes alone. `imageUrl` or `videoUrl` put a media on top.
+The title is shown in bold before the description.
 
 #### `POST /send/carousel`
 
 ```json
 {
   "number": "5511999998888",
-  "body": "Confira as ofertas",
-  "footer": "Loja Exemplo",
+  "body": "Check out the deals",
+  "footer": "Example Store",
   "cards": [
     {
-      "header": { "title": "Tênis", "subtitle": "R$ 199", "imageUrl": "https://exemplo.com/tenis.jpg" },
-      "body": { "text": "Tamanhos 34 a 44" },
-      "footer": "Frete grátis",
-      "buttons": [ { "type": "REPLY", "displayText": "Quero este", "id": "tenis" } ]
+      "header": { "title": "Sneakers", "subtitle": "$199", "imageUrl": "https://example.com/sneakers.jpg" },
+      "body": { "text": "Sizes 34 to 44" },
+      "footer": "Free shipping",
+      "buttons": [ { "type": "REPLY", "displayText": "I want this one", "id": "sneakers" } ]
     }
   ]
 }
 ```
 
-De 1 a 10 cards. Botões do card: `REPLY` (`id` = resposta), `URL` (`id` = endereço),
-`CALL` (`id` = telefone), `COPY` (`copyCode`). Pix não é aceito no carrossel.
+From 1 to 10 cards. Card buttons: `REPLY` (`id` = reply), `URL` (`id` = address),
+`CALL` (`id` = phone), `COPY` (`copyCode`). Pix is not accepted in the carousel.
 
-#### Respostas do cliente aos botões
+#### Customer replies to buttons
 
-Quando o cliente toca num botão, chega um evento `Message`:
+When the customer taps a button, a `Message` event arrives:
 
-- botão de resposta: `buttonsResponseMessage` (com `selectedButtonID`) e o texto
-  escolhido também em `conversation`;
-- botão do carrossel: `templateButtonReplyMessage` (`selectedID`, `selectedDisplayText`);
-- além disso, um evento `ButtonClick` com `buttonId`, `buttonText` e o ID da mensagem.
+- reply button: `buttonsResponseMessage` (with `selectedButtonID`) and the chosen text
+  also in `conversation`;
+- carousel button: `templateButtonReplyMessage` (`selectedID`, `selectedDisplayText`);
+- in addition, a `ButtonClick` event with `buttonId`, `buttonText` and the message ID.
 
-### 6.4 Mensagens (`/message`)
+### 6.4 Messages (`/message`)
 
-| Método e caminho | Corpo | Resposta (`data`) |
+| Method and path | Body | Response (`data`) |
 |---|---|---|
-| `POST /message/react` | `number`, `id` (mensagem), `reaction` (emoji; vazio remove), `fromMe`, `participant` (grupo) | igual a um envio |
-| `POST /message/edit` | `chat`, `messageId`, `message` (texto novo) | `{"messageId", "timestamp"}` |
-
-A edição sai como `ExtendedTextMessage`, o mesmo tipo do `/send/text` (com outro tipo o WhatsApp ignora a edição sem avisar). Em conversas com **mensagens temporárias**, todo envio sai com o tempo da conversa (aprendido das mensagens recebidas; em grupo, o do grupo).
-| `POST /message/delete` | `chat`, `messageId` | `{"messageId", "timestamp"}` (apaga para todos) |
-| `POST /message/markread` | `number` (conversa), `id` (lista de IDs) | `{"timestamp"}` |
+| `POST /message/react` | `number`, `id` (message), `reaction` (emoji; empty removes), `fromMe`, `participant` (group) | same as a send |
+| `POST /message/edit` | `chat`, `messageId`, `message` (new text) | `{"messageId", "timestamp"}` |
+| `POST /message/delete` | `chat`, `messageId` | `{"messageId", "timestamp"}` (deletes for everyone) |
+| `POST /message/markread` | `number` (chat), `id` (list of IDs) | `{"timestamp"}` |
 | `POST /message/presence` | `number`, `state` (`composing`, `recording`, `paused`), `isAudio` | `{"timestamp"}` |
 | `POST /message/status` | `id` | `{"result": {"message_id", "status", "timestamp", "source"}}` |
 
-`/message/status` só conhece mensagens enviadas pela API (guardadas 30 dias):
-`status` vai de `Sent` a `Delivered` e `Read` conforme os recibos chegam.
+The edit is sent as `ExtendedTextMessage`, the same type as `/send/text` (with another type the edit is silently ignored). In chats with **disappearing messages**, every send uses the chat's timer (learned from received messages; in groups, the group's).
 
-### 6.5 Usuário (`/user`)
+`/message/status` only knows messages sent through the API (kept for 30 days):
+`status` goes from `Sent` to `Delivered` and `Read` as receipts arrive.
 
-| Método e caminho | Corpo | Resposta (`data`) |
+### 6.5 User (`/user`)
+
+| Method and path | Body | Response (`data`) |
 |---|---|---|
-| `POST /user/check` | `number` (lista), `formatJid` | `{"Users": [{"Query", "IsInWhatsapp", "JID", "RemoteJID", "LID", "PhoneNumber", "VerifiedName"}]}` |
+| `POST /user/check` | `number` (list), `formatJid` | `{"Users": [{"Query", "IsInWhatsapp", "JID", "RemoteJID", "LID", "PhoneNumber", "VerifiedName"}]}` |
 | `POST /user/avatar` | `number`, `preview` | `{"url", "id", "type", "direct_path"}` |
-| `GET /user/contacts` | — | lista de `{"Jid", "Found", "FirstName", "FullName", "PushName", "BusinessName"}` |
-| `POST /user/profileName` | `name` | `{"success": true}` — **muda o nome do perfil da conta** |
-| `POST /user/profilePicture` | `image` (URL, data URI ou base64; até 10 MB) | `{"success": true}` — **muda a foto do perfil da conta** |
+| `GET /user/contacts` | — | list of `{"Jid", "Found", "FirstName", "FullName", "PushName", "BusinessName"}` |
+| `POST /user/profileName` | `name` | `{"success": true}` — **changes the account's profile name** |
+| `POST /user/profilePicture` | `image` (URL, data URI or base64; up to 10 MB) | `{"success": true}` — **changes the account's profile picture** |
 
-Em `/user/check`, quando o servidor responde só com o LID, `JID` e `RemoteJID` vêm
-com o LID, e `LID` e `PhoneNumber` trazem o par (quando conhecido).
-
----
-
-## 7. Números e destinatários
-
-- Use o número com DDI, só dígitos: `5511999998888`.
-- Também aceita JID: `...@s.whatsapp.net` (número), `...@g.us` (grupo), `...@lid`
-  (identificador oculto do WhatsApp).
-- Com `CHECK_USER_EXISTS=true`, antes do envio o serviço pergunta ao WhatsApp se o
-  número tem conta, primeiro como veio e depois com a regra do país, e usa o número
-  que ele devolver:
-  - **Brasil:** tira o 9º dígito de celulares de DDD 31 em diante quando a conta é
-    antiga (sem o 9);
-  - **México:** tira o "1" de celular depois do 52;
-  - **Argentina:** tira o "9" depois do 54.
-- O resultado fica 30 min em memória (5 min quando não tem conta).
+In `/user/check`, when the server answers only with the LID, `JID` and `RemoteJID` contain
+the LID, and `LID` and `PhoneNumber` carry the pair (when known).
 
 ---
 
-## 8. Eventos (RabbitMQ e webhook)
+## 7. Numbers and recipients
 
-### Entrega
+- Use the number with country code, digits only: `5511999998888`.
+- JIDs are also accepted: `...@s.whatsapp.net` (number), `...@g.us` (group), `...@lid`
+  (hidden identifier).
+- With `CHECK_USER_EXISTS=true`, before sending the service asks the server whether the
+  number has an account, first as given and then with the country rule, and uses the
+  number it returns:
+  - **Brazil:** removes the 9th digit from mobile numbers with area code 31 and above when
+    the account is old (without the 9);
+  - **Mexico:** removes the "1" of mobile numbers after 52;
+  - **Argentina:** removes the "9" after 54.
+- The result is kept in memory for 30 min (5 min when there is no account).
 
-- **RabbitMQ** (`rabbitmq: true` e `AMQP_URL` configurada): uma fila por conexão e
-  evento, criada sozinha (tipo *quorum*, durável).
-  - `QUEUE_NAMING=classic`: `<id-da-conexão>.<evento em minúsculas>`,
-    ex.: `9ce35207-....message`, `9ce35207-....receipt`.
-  - `QUEUE_NAMING=descriptive` (padrão): `<empresa>.<conexão>.<id>.<evento>` (sem
-    acento, minúsculas, hífens). Sem empresa (`tenant` vazio): `sem-empresa`.
-  - **Filas principais já nascem com a conexão** (ao conectar, ao reconectar na
-    subida e ao mudar a configuração), antes do primeiro evento: `message`,
+---
+
+## 8. Events (RabbitMQ and webhook)
+
+### Delivery
+
+- **RabbitMQ** (`rabbitmq: true` and `AMQP_URL` set): one queue per connection and
+  event, created automatically (*quorum* type, durable).
+  - `QUEUE_NAMING=classic`: `<connection-id>.<event in lowercase>`,
+    e.g. `9ce35207-....message`, `9ce35207-....receipt`.
+  - `QUEUE_NAMING=descriptive` (default): `<tenant>.<connection>.<id>.<event>` (no
+    accents, lowercase, hyphens). Without a tenant (`tenant` empty): `sem-empresa`.
+  - **Main queues are created with the connection** (on connect, on reconnect at
+    startup and on settings change), before the first event: `message`,
     `sendmessage`, `receipt`, `connected`, `disconnected`, `loggedout`,
-    `pairsuccess`, `qrcode`, `qrtimeout` e `picture` (só as dos eventos assinados).
-    Assim quem consome acha todas de uma vez, no primeiro evento. As dos outros
-    eventos (mais raros) nascem no primeiro uso.
-  - **Apagar a conexão apaga as filas dela** (veja `DELETE /instances/{id}`).
-- **Webhook** (`webhookUrl`): `POST` com `Content-Type: application/json` e
-  `User-Agent: inova-conecta-go`, tempo limite de 10 s. Responda `2xx`; outra resposta
-  conta como falha. Redirecionamentos não são seguidos.
-- **Sem perda:** se o destino estiver fora, o evento vai para a fila de saída no
-  PostgreSQL e é reenviado **na mesma ordem**, destino por destino, com espera
-  crescente. É descartado só depois de 7 dias (RabbitMQ) ou 24 h (webhook).
+    `pairsuccess`, `qrcode`, `qrtimeout` and `picture` (only those of subscribed events).
+    So consumers find all of them at once, on the first event. The queues of the other
+    (rarer) events are created on first use.
+  - **Deleting the connection deletes its queues** (see `DELETE /instances/{id}`).
+- **Webhook** (`webhookUrl`): `POST` with `Content-Type: application/json` and
+  `User-Agent: inova-conecta-go`, 10 s timeout. Answer `2xx`; any other response
+  counts as a failure. Redirects are not followed.
+- **No loss:** if the destination is down, the event goes to the outbox in
+  PostgreSQL and is retried **in the same order**, destination by destination, with growing
+  backoff. It is only discarded after 7 days (RabbitMQ) or 24 h (webhook).
 
 ### Envelope
 
-Todo evento tem o mesmo envelope:
+Every event has the same envelope:
 
 ```json
 {
   "event": "Message",
   "instanceId": "9ce35207-e415-4518-8783-4533f25568d8",
-  "instanceName": "Comercial",
-  "tenant": "Minha Empresa",
-  "instanceToken": "<chave da conexão, para o receptor conferir a origem>",
+  "instanceName": "Sales",
+  "tenant": "My Company",
+  "instanceToken": "<connection key, so the receiver can verify the source>",
   "state": "",
   "data": { ... }
 }
 ```
 
-### Assinaturas
+### Subscriptions
 
-O campo `events`/`subscribe` da conexão escolhe o que é publicado:
+The connection's `events`/`subscribe` field chooses what is published:
 
-| Assinatura | Eventos |
+| Subscription | Events |
 |---|---|
-| `MESSAGE` | `Message` (recebidas e enviadas pelo celular), `ButtonClick` |
-| `SEND_MESSAGE` | `SendMessage` (enviadas pela API) |
-| `READ_RECEIPT` | `Receipt` (entregue, lida, reproduzida) |
+| `MESSAGE` | `Message` (received, and sent from the phone), `ButtonClick` |
+| `SEND_MESSAGE` | `SendMessage` (sent through the API) |
+| `READ_RECEIPT` | `Receipt` (delivered, read, played) |
 | `CONNECTION` | `Connected`, `Disconnected`, `LoggedOut`, `ConnectFailure`, `TemporaryBan`, `PairSuccess`, `OfflineSyncCompleted`, `KeepAliveTimeout`, `KeepAliveRestored` |
 | `QRCODE` | `QRCode`, `QRTimeout`, `QRSuccess` |
-| `PICTURE` | `Picture` (troca de foto de perfil/grupo) |
+| `PICTURE` | `Picture` (profile/group picture change) |
 | `CONTACT` | `Contact`, `PushName` |
 | `PRESENCE` | `Presence` (online/offline) |
-| `CHAT_PRESENCE` | `ChatPresence` ("digitando..."), `Archive` |
+| `CHAT_PRESENCE` | `ChatPresence` ("typing..."), `Archive` |
 | `CALL` | `CallOffer`, `CallAccept`, `CallTerminate`, `CallOfferNotice`, `CallRelayLatency` |
 | `GROUP` | `GroupInfo`, `JoinedGroup` |
 | `LABEL` | `LabelEdit`, `LabelAssociationChat`, `LabelAssociationMessage` |
 | `NEWSLETTER` | `NewsletterJoin`, `NewsletterLeave` |
 | `BUTTON_CLICK` | `ButtonClick` |
-| `ALL` | todos |
+| `ALL` | all |
 
-### `Message` (mensagem recebida)
+### `Message` (received message)
 
-`data` traz `Info` (ID, conversa, remetente, data, se é grupo...), `Message` (o
-conteúdo, no formato do protocolo do WhatsApp: `conversation`, `extendedTextMessage`,
-`imageMessage`, `audioMessage`...) e `identity`:
+`data` carries `Info` (ID, chat, sender, date, whether it is a group...), `Message` (the
+content, in the protocol format: `conversation`, `extendedTextMessage`,
+`imageMessage`, `audioMessage`...) and `identity`:
 
 ```json
 "identity": {
@@ -788,354 +791,356 @@ conteúdo, no formato do protocolo do WhatsApp: `conversation`, `extendedTextMes
 }
 ```
 
-- `identity` traz **sempre o LID e o número** quando o serviço conhece o par; o que
-  não for conhecido vem vazio.
-- Em grupo, também vêm `groupData` (nome do grupo) e, quando a mensagem é resposta,
+- `identity` **always carries the LID and the number** when the service knows the pair;
+  whatever is unknown comes empty.
+- In groups, `groupData` (group name) also comes and, when the message is a reply,
   `quoted`.
-- Mídias **não** vêm baixadas: `url`, `directPath` e `mediaKey` na mensagem permitem
-  baixar e decifrar. Miniaturas são retiradas para deixar o evento leve.
-- Edição chega como `protocolMessage` do tipo `MESSAGE_EDIT` com o conteúdo novo em
-  `editedMessage`; exclusão como `protocolMessage` do tipo `REVOKE`.
+- Media is **not** downloaded: `url`, `directPath` and `mediaKey` in the message allow
+  downloading and decrypting it. Thumbnails are removed to keep the event light.
+- An edit arrives as a `protocolMessage` of type `MESSAGE_EDIT` with the new content in
+  `editedMessage`; a delete as a `protocolMessage` of type `REVOKE`.
 
-### `Receipt` (recibo)
+### `Receipt` (receipt)
 
-`data` traz `MessageIDs`, `Chat`, `Sender`, `Timestamp` e `Type`: vazio = entregue,
-`read` = lida, `played` = áudio/vídeo reproduzido.
+`data` carries `MessageIDs`, `Chat`, `Sender`, `Timestamp` and `Type`: empty = delivered,
+`read` = read, `played` = audio/video played.
 
 ### `QRCode`
 
-`data` traz o QR em imagem (data URI) e em texto, o número do QR (`count`) e o
-limite (`maxCount`). Depois do último sem leitura vem `QRTimeout`.
+`data` carries the QR as an image (data URI) and as text, the QR number (`count`) and the
+limit (`maxCount`). After the last one without a scan comes `QRTimeout`.
 
-### Importação de conversas (histórico)
+### Chat history import
 
-O WhatsApp só manda o histórico no **pareamento** (ler o QR ou digitar o código), e
-quanto tempo para trás vem **é o celular que decide**; a conexão só pede um limite
-em dias. Com o pedido gravado (`history` em `POST /instance/connect`):
+The messaging server only sends the history at **pairing** (scanning the QR or typing the
+code), and how far back it goes **is decided by the phone**; the connection only asks for a
+limit in days. With the request saved (`history` in `POST /instance/connect`):
 
-1. no pareamento, o serviço pede ao celular o histórico completo dos dias do período
-   (só no pacote de pareamento desta conexão);
-2. a cada pacote do histórico, filtra as mensagens do período (sem status, sem canais,
-   sem o chat de avisos do WhatsApp `0@s.whatsapp.net` e sem robôs `@bot`, grupos só se pedido) e manda em lotes de até 50, da mais antiga para a mais nova;
-3. no fim apaga o pedido (a importação vale para um pareamento).
+1. at pairing, the service asks the phone for the full history of the days in the period
+   (only in this connection's pairing package);
+2. on each history package, it filters the messages of the period (no status, no channels,
+   no service-notice chat `0@s.whatsapp.net` and no `@bot` accounts; groups only if requested)
+   and sends them in batches of up to 50, oldest first;
+3. at the end it deletes the request (an import applies to one pairing).
 
-O antigo evento `HISTORY_SYNC` (pacote bruto do histórico) foi retirado: a assinatura é aceita e ignorada.
+The old `HISTORY_SYNC` event (raw history package) was removed: the subscription is accepted and ignored.
 
-**Só pelo webhook, nunca pelo RabbitMQ**, e independente dos eventos assinados (precisa
-da `webhookUrl` na conexão). Eventos:
+**Webhook only, never RabbitMQ**, regardless of the subscribed events (requires
+the connection's `webhookUrl`). Events:
 
-| Evento | `data` |
+| Event | `data` |
 |---|---|
-| `HistoryImport` | `{"status": "started", "from", "to", "groups"}` no pareamento; `{"status": "done", "messages", "chunks"}` no fim; `{"status": "cancelled", ...}` se cancelada |
-| `HistoryContacts` | `{"items": [{"phone", "lid", "name"}]}`, lotes de até 500: nome que o celular tem para cada conversa importada (agenda, depois o nome do perfil, depois o comercial; sem nome fica de fora). Sai logo depois do `done` e de novo 2 min depois (os nomes da agenda chegam depois das mensagens). `phone`/`lid` podem vir vazios |
-| `HistoryMessages` | `{"items": [...], "syncType", "chunkOrder", "progress"}`: cada item tem **o mesmo formato do `data` do evento `Message`** (com `Info`, `Message` e `identity`) |
+| `HistoryImport` | `{"status": "started", "from", "to", "groups"}` at pairing; `{"status": "done", "messages", "chunks"}` at the end; `{"status": "cancelled", ...}` if cancelled |
+| `HistoryContacts` | `{"items": [{"phone", "lid", "name"}]}`, batches of up to 500: the name the phone has for each imported chat (address book, then profile name, then business name; without a name it is left out). Sent right after `done` and again 2 min later (address book names arrive after the messages). `phone`/`lid` may be empty |
+| `HistoryMessages` | `{"items": [...], "syncType", "chunkOrder", "progress"}`: each item has **the same format as the `data` of the `Message` event** (with `Info`, `Message` and `identity`) |
 
-O fim sai quando chega o histórico completo (100%) ou depois de 5 min sem pacote novo
-(também quando o celular não manda nada do período: `messages: 0`). Mídias antigas
-podem não baixar mais (os links expiram). Métrica: `inova_conecta_history_messages_total`.
+The end is sent when the full history (100%) arrives or after 5 min without a new package
+(also when the phone sends nothing for the period: `messages: 0`). Old media
+may no longer download (the links expire). Metric: `inova_conecta_history_messages_total`.
 
-#### Cancelar a importação
+#### Cancel the import
 
-`DELETE /instance/history` (chave da conexão), sem corpo. Apaga o pedido e, se a
-importação estiver rodando, para de mandar lotes (inclusive no meio de um pacote) e
-avisa o webhook com `HistoryImport` `{"status": "cancelled", "messages", "chunks"}`.
-Os lotes já mandados não voltam: quem recebe decide o que fazer com eles.
+`DELETE /instance/history` (connection key), no body. Deletes the request and, if the
+import is running, stops sending batches (even in the middle of a package) and notifies
+the webhook with `HistoryImport` `{"status": "cancelled", "messages", "chunks"}`.
+Batches already sent are not taken back: the receiver decides what to do with them.
 
 ```json
 { "data": { "cancelled": true, "wasRunning": true }, "message": "success" }
 ```
 
-`wasRunning: false`: não havia importação rodando (só o pedido, se houvesse, foi apagado).
+`wasRunning: false`: no import was running (only the request, if any, was deleted).
 
-### `InstanceUpdated` (configuração da conexão alterada)
+### `InstanceUpdated` (connection settings changed)
 
-Para quem guarda uma cópia da configuração ficar sempre em dia (ex.: mudança feita direto no
-painel). Sai **só pelo webhook**, sem precisar assinar, toda vez que uma destas rotas grava uma
-mudança **de fato** (sem mudança, nada sai):
+So that whoever keeps a copy of the settings stays up to date (e.g. a change made directly in the
+panel). Sent **only via webhook**, with no subscription needed, every time one of these routes saves
+an **actual** change (no change, nothing is sent):
 
-| Rota | `source` |
+| Route | `source` |
 |---|---|
-| `PUT /instances/{id}/settings`, `PUT /instances/{id}/proxy`, `POST /instances/{id}/token` (painel, MCP, chave global) | `inova` |
-| `POST /instance/connect`, `PUT /instance/{id}/advanced-settings` (formato Evolution Go) | `evolution` |
+| `PUT /instances/{id}/settings`, `PUT /instances/{id}/proxy`, `POST /instances/{id}/token` (panel, MCP, global key) | `inova` |
+| `POST /instance/connect`, `PUT /instance/{id}/advanced-settings` (Evolution Go format) | `evolution` |
 
 ```json
 {
   "event": "InstanceUpdated",
-  "instanceId": "9ce35207-...", "instanceName": "comercial", "tenant": "Minha Empresa",
-  "instanceToken": "chave-da-conexao",
+  "instanceId": "9ce35207-...", "instanceName": "sales", "tenant": "My Company",
+  "instanceToken": "connection-key",
   "data": {
     "source": "inova",
     "changed": ["events", "alwaysOnline"],
-    "name": "comercial", "tenant": "Minha Empresa",
+    "name": "sales", "tenant": "My Company",
     "settings": { "webhookUrl": "...", "events": ["MESSAGE", "QRCODE"], "rabbitmq": true,
                   "alwaysOnline": true, "rejectCall": true, "msgRejectCall": "...",
                   "readMessages": false, "ignoreGroups": false, "ignoreStatus": true },
-    "proxy": { "protocol": "http", "host": "10.0.0.1", "port": "3128", "username": "", "hasPassword": false }
+    "proxy": { "protocol": "http", "host": "proxy.example.com", "port": "3128", "username": "", "hasPassword": false }
   }
 }
 ```
 
-- `changed`: nomes dos campos que mudaram (`name`, `tenant`, `webhookUrl`, `events`, `rabbitmq`,
+- `changed`: names of the fields that changed (`name`, `tenant`, `webhookUrl`, `events`, `rabbitmq`,
   `alwaysOnline`, `rejectCall`, `msgRejectCall`, `readMessages`, `ignoreGroups`, `ignoreStatus`,
-  `proxy`, `token`); `settings` e `proxy` já com os valores novos (a senha do proxy nunca vai).
-- **Troca de chave** (`changed` com `token`): o aviso vai assinado com a chave **antiga** (a que
-  quem recebe conhece) e traz a nova em `data.token`.
-- Webhook trocado: o aviso vai para o **novo**; webhook apagado: vai para o **antigo** (avisa que
-  deixou de receber).
+  `proxy`, `token`); `settings` and `proxy` already hold the new values (the proxy password is never sent).
+- **Key change** (`changed` contains `token`): the notice is signed with the **old** key (the one the
+  receiver knows) and carries the new one in `data.token`.
+- Webhook changed: the notice goes to the **new** one; webhook removed: it goes to the **old** one (telling
+  it that it will no longer receive events).
 
-### Limite das filas do RabbitMQ
+### RabbitMQ queue limit
 
-Se quem consome uma fila parar (ex.: o sistema fora do ar), as mensagens se acumulam no RabbitMQ
-até acabar a memória ou o disco. O limite impede isso: **cada fila guarda no máximo N mensagens** e,
-passando disso, o RabbitMQ **descarta só as mais antigas** (a fila nunca é zerada).
+If a queue's consumer stops (e.g. the consuming system is down), messages pile up in RabbitMQ
+until memory or disk runs out. The limit prevents this: **each queue keeps at most N messages** and,
+beyond that, RabbitMQ **drops only the oldest ones** (the queue is never emptied).
 
-- **Onde configurar:** painel, aba **Servidor** > *Limite das filas do RabbitMQ*, ou
-  `PUT /server/settings` com `{"queueMaxLength": 15000}` (de 0 a 10.000.000; **0 tira o limite**).
-  Fica gravado no banco; `QUEUE_MAX_LENGTH` só dá o valor inicial.
-- **Como funciona:** uma **política** do RabbitMQ chamada `inova-conecta-limite-filas`
-  (`pattern: ".*"`, `apply-to: queues`, `max-length: N`, `overflow: drop-head`, prioridade 0), gravada
-  pela API de administração (porta 15672). Vale para **todas as filas do vhost**, inclusive as que já
-  existem, e muda na hora, **sem recriar fila**. Política própria com prioridade maior vence a nossa.
-  Se o RabbitMQ estiver fora do ar na subida, o serviço tenta gravar de novo a cada minuto; pelo
-  `PUT`, se o RabbitMQ não aceitar, responde **502** e nada muda.
-- **Alerta:** de minuto em minuto o serviço confere as filas. Fila com mensagens **igual ou acima do
-  limite** está descartando as mais antigas: aparece em `GET /server/status` (`queueLimit.atLimit`),
-  num aviso no Dashboard e na aba Servidor do painel, no log (`WARN`, uma vez a cada 10 min por fila)
-  e nas métricas `inova_conecta_queue_max_length` e `inova_conecta_queues_at_limit`.
+- **Where to configure:** panel, **Server** tab > *RabbitMQ queue limit*, or
+  `PUT /server/settings` with `{"queueMaxLength": 15000}` (from 0 to 10,000,000; **0 removes the limit**).
+  Saved in the database; `QUEUE_MAX_LENGTH` only gives the initial value.
+- **How it works:** a RabbitMQ **policy** named `inova-conecta-limite-filas`
+  (`pattern: ".*"`, `apply-to: queues`, `max-length: N`, `overflow: drop-head`, priority 0), written
+  through the management API (port 15672). It applies to **all queues of the vhost**, including existing
+  ones, and changes immediately, **without recreating queues**. Your own policy with a higher priority wins over ours.
+  If RabbitMQ is down at startup, the service retries every minute; through the
+  `PUT`, if RabbitMQ does not accept it, it answers **502** and nothing changes.
+- **Alert:** every minute the service checks the queues. A queue with messages **equal to or above the
+  limit** is dropping the oldest ones: it shows up in `GET /server/status` (`queueLimit.atLimit`),
+  in a warning on the panel's Dashboard and Server tab, in the log (`WARN`, once every 10 min per queue)
+  and in the metrics `inova_conecta_queue_max_length` and `inova_conecta_queues_at_limit`.
 
 ```json
 "queueLimit": {
   "limit": 15000, "applied": true, "checkedAt": "2026-12-15T13:40:00-03:00",
-  "atLimit": [{ "name": "empresa.comercial.9ce35207.message", "messages": 15000 }]
+  "atLimit": [{ "name": "my-company.sales.9ce35207.message", "messages": 15000 }]
 }
 ```
 
-Fila no limite quase sempre quer dizer **consumidor parado ou lento**: confira quem consome antes de
-aumentar o número.
+A queue at the limit almost always means a **stopped or slow consumer**: check the consumer before
+raising the number.
 
 ---
 
-## 9. Erros
+## 9. Errors
 
-| Código | Quando |
+| Code | When |
 |---|---|
-| `400` | Corpo inválido, campo obrigatório faltando, número inválido, tipo de mídia ou botão inválido. |
-| `401` | Chave ausente ou sem acesso a essa rota/conexão. |
-| `404` | Conexão não encontrada. |
-| `409` | Chave já usada por outra conexão; conexão não conectada ou não esperando pareamento (API própria). |
-| `413` | Mídia maior que `MEDIA_MAX_MB`. |
-| `500` | Falha no envio ou conexão sem sessão ativa (API compatível: `no active session found`). |
-| `501` | Recurso não suportado (`/send/list`). |
-| `504` | Tempo esgotado. |
+| `400` | Invalid body, missing required field, invalid number, invalid media or button type. |
+| `401` | Missing key, or no access to that route/connection. |
+| `404` | Connection not found. |
+| `409` | Key already used by another connection; connection not connected or not waiting for pairing (native API). |
+| `413` | Media larger than `MEDIA_MAX_MB`. |
+| `500` | Send failure or connection without an active session (compatible API: `no active session found`). |
+| `501` | Unsupported feature (`/send/list`). |
+| `504` | Timeout. |
 
-Corpo do erro, nas duas APIs: `{"error": "mensagem"}`.
-
----
-
-## 10. Limites e comportamentos
-
-- **Mídia:** até `MEDIA_MAX_MB` (padrão 100 MB).
-  - **Foto:** JPEG e PNG vão como vieram; WebP e GIF viram JPEG; vai com largura,
-    altura e miniatura.
-  - **Vídeo:** só MP4/MOV; com ffmpeg, vai com duração, tamanho e miniatura.
-  - **Áudio:** sempre como mensagem de voz (ogg/opus) com duração e forma de onda;
-    sem ffmpeg, só aceita ogg/opus.
-  - **Documento:** o tipo vem do informado, depois da extensão, depois do conteúdo.
-    Não tem miniatura da página do PDF.
-- **Botões e carrossel:** saem no formato que o servidor do WhatsApp aceita hoje
-  (fluxo nativo). Testados em iPhone: aparecem, e os toques voltam como eventos.
-- **Lista (`/send/list`): não suportada.** Nenhum formato de lista aparece no
-  iPhone: a lista nova é entregue mas não é mostrada, e a antiga é recusada pelo
-  servidor. A rota responde `501`. Use até 3 botões ou um menu numerado em texto.
-- **Voto de enquete:** chega como `pollUpdateMessage` criptografado; ainda não é
-  decifrado.
-- **Grupos:** envio para `...@g.us` funciona com as mesmas rotas; `mentionAll`
-  menciona todos.
-- **Canais (newsletter):** envio ainda não suportado.
-- **Perfil:** `/user/profileName` e `/user/profilePicture` mudam o perfil real da
-  conta conectada.
+Error body, in both APIs: `{"error": "message"}`.
 
 ---
 
-## 11. Painel web
+## 10. Limits and behavior
 
-Abra `http://<servidor>:8095/painel/` (a raiz `/` leva para lá). Navegação por abas no
-topo (**Início**, **Conexões**, **Logs**, **Servidor**, **Explorar API**, **Referência**) e um **menu da conta**
-(servidor, aparência clara/escura/sistema e sair).
+- **Media:** up to `MEDIA_MAX_MB` (default 100 MB).
+  - **Photo:** JPEG and PNG are sent as they are; WebP and GIF become JPEG; sent with width,
+    height and thumbnail.
+  - **Video:** MP4/MOV only; with ffmpeg, sent with duration, size and thumbnail.
+  - **Audio:** always as a voice note (ogg/opus) with duration and waveform;
+    without ffmpeg, only ogg/opus is accepted.
+  - **Document:** the type comes from the declared one, then the extension, then the content.
+    No PDF page thumbnail.
+- **Buttons and carousel:** sent in the format the messaging server accepts today
+  (native flow). Tested on iPhone: they show up, and taps come back as events.
+- **List (`/send/list`): not supported.** No list format shows up on
+  iPhone: the new list is delivered but not displayed, and the old one is rejected by the
+  server. The route answers `501`. Use up to 3 buttons or a numbered text menu.
+- **Poll votes:** arrive as an encrypted `pollUpdateMessage`; not decrypted yet.
+- **Groups:** sending to `...@g.us` works with the same routes; `mentionAll`
+  mentions everyone.
+- **Channels (newsletter):** sending is not supported yet.
+- **Profile:** `/user/profileName` and `/user/profilePicture` change the real profile of the
+  connected account.
 
-### Painel em tempo real e versão nova
+---
 
-- **Tempo real:** o painel abre `GET /server/events` (SSE, lido com `fetch` para mandar a chave)
-  e, a cada mudança numa conexão (criada, apagada, status, configuração, proxy, chave), vinda do
-  painel, da API, do MCP ou da própria conexão, recarrega o Início, a lista de Conexões e a conexão
-  aberta na hora. Se o canal cair (ex.: serviço reiniciando), tenta de novo sozinho (1 s até 30 s) e
-  recarrega tudo ao voltar. A consulta periódica (15 s) fica só de reserva.
-- **Versão nova sem Shift+F5:** o `index.html` vai com `Cache-Control: no-store` (nunca fica guardado)
-  e os arquivos de `assets/` (nome com hash) com `immutable` (guardados para sempre, porque nunca
-  mudam). O painel aberto confere `panel` em `GET /health` a cada 60 s, ao voltar para a aba e quando
-  o canal reconecta: mudou, a aba escondida recarrega sozinha e a aberta mostra o aviso **Há uma versão
-  nova do painel · Atualizar agora**.
-- As chamadas do painel à API usam `cache: no-store` (nunca resposta guardada pelo navegador).
+## 11. Web panel
 
-- **Entrar:** URL da API e a `GLOBAL_API_KEY`. A chave fica só na aba do navegador
-  (`sessionStorage`) e vai no cabeçalho `apikey` de cada chamada; fechar a aba sai.
-- **Início:** total de conexões, conectadas, aguardando pareamento e com problema;
-  cartão do **servidor** (versão, tempo no ar, RabbitMQ, eventos parados, ffmpeg, MCP);
-  lista resumida e atalhos.
-- **Logs:** os registros do servidor ao vivo (sem segredos), filtrados por conexão,
-  nível, período e texto; clique num registro para ver os detalhes.
-- **Conexões:** ao abrir, nenhuma conexão vem escolhida (o meio mostra "Selecione uma conexão"). Lista à esquerda com rolagem própria (aguenta centenas de conexões; só ela rola, a busca e os filtros ficam fixos) (busca, filtros Todas / No ar / Paradas) e os detalhes
-  da conexão escolhida à direita, com as seções:
-  - **Visão geral:** número, perfil, empresa, webhook, RabbitMQ, data de criação e a
-    chave (mostrar, copiar, gerar nova);
-  - **Diagnóstico:** o checklist da conexão com o que fazer, botões **Reconectar** e
-    **Testar webhook** e **Limpar** (apaga histórico e logs da conexão), histórico de status e últimos logs, cada um com rolagem própria;
-  - **Conectar:** QR code (até 4, com "QR x de 4") ou código de pareamento; volta
-    sozinha para a visão geral quando conecta;
-  - **Eventos:** URL do webhook, RabbitMQ, empresa e o que enviar;
-  - **Opções:** sempre online, rejeitar chamadas (com mensagem), marcar como lida,
-    ignorar grupos e status;
+Open `http://<server>:8095/painel/` (the root `/` redirects there). Tab navigation at the
+top (**Home**, **Connections**, **Logs**, **Server**, **Explore API**, **Reference**) and an **account menu**
+(server, light/dark/system appearance and sign out). The panel guide is in [panel.md](panel.md).
+
+### Real-time panel and new version
+
+- **Real time:** the panel opens `GET /server/events` (SSE, read with `fetch` so it can send the key)
+  and, on every change to a connection (created, deleted, status, settings, proxy, key), coming from the
+  panel, the API, MCP or the connection itself, reloads Home, the Connections list and the open
+  connection right away. If the channel drops (e.g. service restarting), it retries on its own (1 s up to 30 s) and
+  reloads everything when it comes back. Periodic polling (15 s) is only a fallback.
+- **New version without Shift+F5:** `index.html` is served with `Cache-Control: no-store` (never cached)
+  and the `assets/` files (hashed names) with `immutable` (cached forever, since they never
+  change). The open panel checks `panel` in `GET /health` every 60 s, when returning to the tab and when
+  the channel reconnects: if it changed, a hidden tab reloads on its own and a visible one shows the notice
+  **A new version of the panel is available · Update now**.
+- The panel's API calls use `cache: no-store` (never a response cached by the browser).
+
+- **Sign in:** API URL and the `GLOBAL_API_KEY`. The key is kept only in the browser tab
+  (`sessionStorage`) and goes in the `apikey` header of each call; closing the tab signs out.
+- **Home:** total connections, connected, waiting for pairing and with problems;
+  **server** card (version, uptime, RabbitMQ, waiting events, ffmpeg, MCP);
+  short list and shortcuts.
+- **Logs:** live server records (no secrets), filtered by connection,
+  level, period and text; click a record to see the details.
+- **Connections:** on open, no connection is selected (the middle shows "Select a connection").
+  The list on the left has its own scroll (handles hundreds of connections; only the list scrolls, search and
+  filters stay fixed), with search and filters All / Online / Stopped; the details of the selected
+  connection are on the right, with the sections:
+  - **Overview:** number, profile, tenant, webhook, RabbitMQ, creation date and the
+    key (show, copy, generate a new one);
+  - **Diagnostics:** the connection checklist with what to do, **Reconnect**,
+    **Test webhook** and **Clear** (deletes the connection's history and logs) buttons, status history and latest logs, each with its own scroll;
+  - **Connect:** QR code (up to 4, with "QR x of 4") or pairing code; goes back
+    to the overview on its own when connected;
+  - **Events:** webhook URL, RabbitMQ, tenant and what to send;
+  - **Options:** always online, reject calls (with a message), mark as read,
+    ignore groups and status;
   - **Proxy;**
-  - **Testar** (com a conexão no ar): texto, botões (1 ou 3 de resposta, copiar, link,
-    ligar, Pix, ações agrupadas) e carrossel, com a chave da própria conexão;
-  - **Zona de perigo:** desconectar, sair do aparelho e apagar, com confirmação.
-- **Nova conexão:** nome, empresa, chave (opcional) e proxy (opcional); a chave aparece
-  ao criar e "Conectar agora" abre direto a seção Conectar.
-- **Explorar API:** barra de requisição (rota, conexão do `{id}` e chave) com busca de
-  rotas pelo teclado (**Ctrl+K**); corpo e resposta lado a lado (status e tempo);
-  histórico das últimas chamadas; copia o comando `curl`.
-- **Referência:** índice de rotas, explicação de cada uma (quem pode chamar, parâmetros,
-  campos do corpo) e exemplos prontos em **cURL, JavaScript e Python** com a resposta;
-  o arquivo **OpenAPI** para baixar (`/painel/openapi.json`, importável no Swagger,
-  Postman ou Insomnia).
+  - **Test** (with the connection online): text, buttons (1 or 3 reply buttons, copy, link,
+    call, Pix, grouped actions) and carousel, using the connection's own key;
+  - **Danger zone:** disconnect, log out of the device and delete, with confirmation.
+- **New connection:** name, tenant, key (optional) and proxy (optional); the key is shown
+  on creation and "Connect now" opens the Connect section directly.
+- **Explore API:** request bar (route, connection for `{id}` and key) with keyboard route
+  search (**Ctrl+K**); body and response side by side (status and time);
+  history of the latest calls; copies the `curl` command.
+- **Reference:** route index, explanation of each one (who may call it, parameters,
+  body fields) and ready-made examples in **cURL, JavaScript and Python** with the response;
+  the **OpenAPI** file to download (`/painel/openapi.json`, importable into Swagger,
+  Postman or Insomnia).
 
-Painel hospedado em **outro endereço**: libere esse endereço em `CORS_ORIGINS`.
-O painel usa só a API; tudo o que ele faz pode ser feito pela API.
+Panel hosted at **another address**: allow that address in `CORS_ORIGINS`.
+The panel only uses the API; everything it does can be done through the API.
 
-**Sem chat nem histórico de mensagens (por decisão):** o Inova Conecta Go não guarda
-nem mostra conversas. As mensagens recebidas e enviadas são repassadas na hora por
-[webhook e RabbitMQ](#8-eventos-rabbitmq-e-webhook), como na Evolution Go; quem guarda e
-mostra as conversas é o sistema que consome a API.
+**No chat or message history (by design):** Inova Conecta Go does not store
+or show conversations. Received and sent messages are forwarded immediately via
+[webhook and RabbitMQ](#8-events-rabbitmq-and-webhook), as in Evolution Go; storing and
+showing conversations is the job of the system that consumes the API.
 
 ---
 
-## 12. MCP (IA operando o servidor)
+## 12. MCP (AI operating the server)
 
-O Inova Conecta Go tem um servidor **MCP** (Model Context Protocol) em `/mcp`. Com ele,
-uma IA (Claude Code, Claude Desktop ou outro cliente MCP) consegue ver, diagnosticar e
-operar as conexões: o mesmo que o painel faz.
+Inova Conecta Go has an **MCP** (Model Context Protocol) server at `/mcp`. With it,
+an AI (Claude Code, Claude Desktop or another MCP client) can view, diagnose and
+operate the connections: the same things the panel does.
 
-### Ligar
+### Turning it on
 
-Pelo painel: aba **Servidor**, no topo, ao lado de Conexões (seção MCP). Tem duas
-chaves, **Ligar o MCP** e **Só leitura**, que mudam na hora, sem reiniciar. A escolha fica
-gravada no banco (tabela `ic_settings`) e continua valendo depois de reiniciar.
+From the panel: **Server** tab, at the top, next to Connections (MCP section). There are two
+switches, **Enable MCP** and **Read only**, which take effect immediately, without a restart. The choice is
+saved in the database (`ic_settings` table) and keeps working after a restart.
 
-Pela API (chave global):
+Through the API (global key):
 
 ```bash
-curl http://localhost:8095/server/settings -H "apikey: $CHAVE_GLOBAL"
-curl -X PUT http://localhost:8095/server/settings -H "apikey: $CHAVE_GLOBAL" \
+curl http://localhost:8095/server/settings -H "apikey: $GLOBAL_API_KEY"
+curl -X PUT http://localhost:8095/server/settings -H "apikey: $GLOBAL_API_KEY" \
   -H "Content-Type: application/json" -d '{"mcpEnabled": true, "mcpReadOnly": false}'
 ```
 
-`MCP_ENABLED` e `MCP_READONLY` no ambiente só dão o **valor inicial** (enquanto ninguém
-mudou pelo painel). Desligado, `/mcp` responde `503` com "o MCP está desligado neste servidor".
+`MCP_ENABLED` and `MCP_READONLY` in the environment only give the **initial value** (while nobody
+has changed it in the panel). When off, `/mcp` answers `503` ("o MCP está desligado neste servidor",
+i.e. MCP is turned off on this server).
 
-Transporte: **Streamable HTTP**, sem sessão (cada chamada é independente).
+Transport: **Streamable HTTP**, stateless (each call is independent).
 
-### Autenticação
+### Authentication
 
-A mesma chave da API, no cabeçalho `Authorization: Bearer <chave>` (ou `apikey`):
+The same API key, in the `Authorization: Bearer <key>` header (or `apikey`):
 
-- **chave global:** a IA vê e opera todas as conexões;
-- **chave de uma conexão:** a IA só enxerga e opera aquela conexão (bom para dar acesso
-  limitado). Ferramentas do servidor inteiro (status, fila de saída, criar) são recusadas.
+- **global key:** the AI sees and operates all connections;
+- **a connection key:** the AI only sees and operates that connection (good for giving limited
+  access). Server-wide tools (status, outbox, create) are refused.
 
-As ferramentas chamam a própria API por dentro, com a chave de quem usa: valem as mesmas
-validações e limites. **Chaves nunca aparecem nas respostas** (`"token": "***"`), e os
-logs já saem sem segredos.
+The tools call the API itself internally, with the caller's key: the same validations and
+limits apply. **Keys never appear in responses** (`"token": "***"`), and the logs are
+already free of secrets.
 
-### Conectar o Claude
+### Connecting Claude
 
-Claude Code (linha de comando):
+Claude Code (command line):
 
 ```bash
-claude mcp add --transport http inova-conecta https://api.seudominio.com/mcp \
-  --header "Authorization: Bearer <SUA_CHAVE>"
+claude mcp add --transport http inova-conecta https://api.your-domain.com/mcp \
+  --header "Authorization: Bearer <YOUR_KEY>"
 ```
 
-Ou no arquivo `.mcp.json` do projeto (guarde a chave numa variável de ambiente, nunca no arquivo):
+Or in the project's `.mcp.json` file (keep the key in an environment variable, never in the file):
 
 ```json
 {
   "mcpServers": {
     "inova-conecta": {
       "type": "http",
-      "url": "https://api.seudominio.com/mcp",
-      "headers": { "Authorization": "Bearer ${INOVA_CONECTA_CHAVE}" }
+      "url": "https://api.your-domain.com/mcp",
+      "headers": { "Authorization": "Bearer ${INOVA_CONECTA_KEY}" }
     }
   }
 }
 ```
 
-### Ferramentas
+### Tools
 
-As ferramentas aceitam a conexão pelo **nome ou pela ID** (`conexao`). Com a chave de
-uma conexão, o campo pode ficar vazio.
+Tool names and parameters are in Portuguese. The tools accept the connection by **name or ID**
+(`conexao`). With a connection key, the field may be left empty.
 
-| Ferramenta | Tipo | O que faz |
+| Tool | Kind | What it does |
 |---|---|---|
-| `status_servidor` | leitura | Versão, tempo no ar, conexões por status, RabbitMQ, eventos parados (só chave global). |
-| `listar_conexoes` | leitura | Conexões com status, número, perfil e configurações. |
-| `ver_conexao` | leitura | Dados de uma conexão. |
-| `diagnosticar_conexao` | leitura | O [checklist](#diagnóstico-e-operação) com o que fazer, histórico e logs recentes. **Comece por aqui.** |
-| `limpar_diagnostico` | alteração | Apaga o histórico de status e os logs da conexão em memória (não mexe na conexão). |
-| `ver_historico` | leitura | Mudanças de status dos últimos 7 dias. |
-| `ver_logs` | leitura | Logs filtrados por conexão, nível, texto e período. |
-| `ver_fila_saida` | leitura | Eventos parados por destino, com o último erro (só chave global). |
-| `ver_qr` | leitura | Texto do QR atual e "x de 4" (para ler, abra o painel). |
-| `conferir_numeros` | leitura | Confere se números têm conta (número certo com/sem 9º dígito e LID). |
-| `ver_recursos` | leitura | CPU, memória e disco: do serviço, do contêiner (limites do Docker) e da máquina (só chave global). |
-| `ver_filas_rabbitmq` | leitura | Filas do RabbitMQ: mensagens (total, prontas, sem confirmação), consumidores, estado e o limite por fila (só chave global). |
-| `ver_configuracoes_servidor` | leitura | MCP ligado/só leitura e limite das filas (só chave global). |
-| `ver_auditoria_mcp` | leitura | Tudo o que a IA fez pelo MCP, com filtro (só chave global). |
-| `criar_conexao` | alteração | Cria uma conexão (só chave global; a chave dela não é mostrada). |
-| `alterar_configuracoes` | alteração | Muda só os campos informados: empresa, webhook, eventos, RabbitMQ, sempre online, rejeitar chamadas (e mensagem), marcar como lida, ignorar grupos e status. |
-| `alterar_proxy` | alteração | Grava ou remove (host vazio) o proxy. |
-| `conectar` | alteração | Abre a conexão; sem sessão, gera QR ou código de pareamento (com `telefone`). |
-| `desconectar` | alteração | Desliga mantendo a sessão. |
-| `reconectar` | alteração | Derruba e abre de novo. |
-| `testar_webhook` | alteração | Envia um evento de teste ao webhook e mostra a resposta. |
-| `enviar_mensagem_teste` | alteração | Envia um texto de teste (só para número informado pelo usuário). |
-| `alterar_configuracoes_servidor` | alteração | Troca o limite de mensagens por fila do RabbitMQ (`limiteFilas`, 0 = sem limite). **Não** liga/desliga o MCP nem o só leitura: isso é só no painel (só chave global). |
-| `gerar_nova_chave` | **destrutiva** | Troca a chave da conexão (a antiga para de valer). |
-| `sair_do_aparelho` | **destrutiva** | Sai do aparelho e apaga a sessão (precisa parear de novo). |
-| `apagar_conexao` | **destrutiva** | Apaga a conexão, a sessão e a chave. |
-| `esvaziar_fila` | **destrutiva** | Apaga as mensagens prontas de **uma** fila do RabbitMQ (a fila continua; só chave global). |
-| `reiniciar_servico` | **destrutiva** | Reinicia o serviço: ele se encerra e o Docker o sobe de novo; as conexões voltam sozinhas (só chave global). **Não** existe volta de versão pelo MCP (decisão de 15/12/2026: exigiria controlar o Docker da máquina). |
+| `status_servidor` | read | Version, uptime, connections by status, RabbitMQ, waiting events (global key only). |
+| `listar_conexoes` | read | Connections with status, number, profile and settings. |
+| `ver_conexao` | read | Data of one connection. |
+| `diagnosticar_conexao` | read | The [checklist](#diagnostics-and-operations) with what to do, history and recent logs. **Start here.** |
+| `limpar_diagnostico` | change | Deletes the connection's status history and in-memory logs (does not touch the connection). |
+| `ver_historico` | read | Status changes in the last 7 days. |
+| `ver_logs` | read | Logs filtered by connection, level, text and period. |
+| `ver_fila_saida` | read | Waiting events per destination, with the last error (global key only). |
+| `ver_qr` | read | Current QR text and "x of 4" (to scan it, open the panel). |
+| `conferir_numeros` | read | Checks whether numbers have an account (correct number with/without the 9th digit, and LID). |
+| `ver_recursos` | read | CPU, memory and disk: of the service, the container (Docker limits) and the machine (global key only). |
+| `ver_filas_rabbitmq` | read | RabbitMQ queues: messages (total, ready, unacknowledged), consumers, state and per-queue limit (global key only). |
+| `ver_configuracoes_servidor` | read | MCP on/read-only and queue limit (global key only). |
+| `ver_auditoria_mcp` | read | Everything the AI did through MCP, with a filter (global key only). |
+| `criar_conexao` | change | Creates a connection (global key only; its key is not shown). |
+| `alterar_configuracoes` | change | Changes only the given fields: tenant, webhook, events, RabbitMQ, always online, reject calls (and message), mark as read, ignore groups and status. |
+| `alterar_proxy` | change | Saves or removes (empty host) the proxy. |
+| `conectar` | change | Opens the connection; without a session, generates a QR or pairing code (with `telefone`). |
+| `desconectar` | change | Turns off keeping the session. |
+| `reconectar` | change | Drops and reopens. |
+| `testar_webhook` | change | Sends a test event to the webhook and shows the response. |
+| `enviar_mensagem_teste` | change | Sends a test text (only to a number given by the user). |
+| `alterar_configuracoes_servidor` | change | Changes the per-queue RabbitMQ message limit (`limiteFilas`, 0 = no limit). It does **not** turn MCP or read-only on/off: that is panel-only (global key only). |
+| `gerar_nova_chave` | **destructive** | Replaces the connection key (the old one stops working). |
+| `sair_do_aparelho` | **destructive** | Logs out of the device and deletes the session (must pair again). |
+| `apagar_conexao` | **destructive** | Deletes the connection, the session and the key. |
+| `esvaziar_fila` | **destructive** | Deletes the ready messages of **one** RabbitMQ queue (the queue stays; global key only). |
+| `reiniciar_servico` | **destructive** | Restarts the service: it shuts down and Docker starts it again; connections come back on their own (global key only). There is **no** version rollback through MCP (it would require controlling the machine's Docker). |
 
-Com `MCP_READONLY=true` só as de leitura existem.
+With `MCP_READONLY=true` only the read tools exist.
 
-### Confirmação das ações destrutivas
+### Confirming destructive actions
 
-As cinco ações destrutivas (`gerar_nova_chave`, `sair_do_aparelho`, `apagar_conexao`, `esvaziar_fila`, `reiniciar_servico`) funcionam em **dois passos**, e a confirmação acontece **só na conversa com a IA** (não há passo no painel):
+The five destructive actions (`gerar_nova_chave`, `sair_do_aparelho`, `apagar_conexao`, `esvaziar_fila`, `reiniciar_servico`) work in **two steps**, and confirmation happens **only in the conversation with the AI** (there is no panel step):
 
-1. A primeira chamada **não faz nada**: devolve um resumo ("Ação: apagar a conexão…;
-   Conexão: comercial") e um **código** como `B9AD-D217`, que vale **2 minutos**.
-2. A IA mostra o resumo ao usuário e, só com a autorização dele, chama de novo com
-   `confirmacao` = o código. O código vale **uma vez**, só para a mesma ferramenta, o
-   mesmo alvo (conexão, fila ou servidor) e a mesma chave.
+1. The first call **does nothing**: it returns a summary of the action and its target and a **code** such as `B9AD-D217`, valid for **2 minutes**.
+2. The AI shows the summary to the user and, only with their authorization, calls again with
+   `confirmacao` = the code. The code is valid **once**, only for the same tool, the
+   same target (connection, queue or server) and the same key.
 
-Além disso, as ferramentas vão marcadas no protocolo como **destrutivas** (`destructiveHint`)
-e as de leitura como **somente leitura** (`readOnlyHint`), para o cliente pedir aprovação.
+In addition, the tools are marked in the protocol as **destructive** (`destructiveHint`)
+and the read ones as **read-only** (`readOnlyHint`), so the client asks for approval.
 
-### Registro
+### Audit
 
-Toda ação feita pelo MCP (inclusive o pedido de confirmação) fica:
+Every action done through MCP (including the confirmation request) is recorded:
 
-- **no banco** (tabela `ic_mcp_audit`, **90 dias**): quando, ferramenta, alvo (conexão ou fila),
-  quem chamou (`chave global` ou `chave da conexão <nome>`, nunca a chave) e resultado. Consulta:
-  `GET /server/mcp-audit?limit=&q=`, ferramenta `ver_auditoria_mcp` e painel, aba **Servidor** >
-  **Ações da IA (MCP)**;
-- **no log** como `ação do MCP` (`origem=mcp`): aparece em `GET /logs`, no painel (Logs) e no diagnóstico.
+- **in the database** (`ic_mcp_audit` table, **90 days**): when, tool, target (connection or queue),
+  who called (`chave global` = global key, or `chave da conexão <name>` = connection key, never the key itself) and result. Query:
+  `GET /server/mcp-audit?limit=&q=`, the `ver_auditoria_mcp` tool and the panel, **Server** tab >
+  **AI actions (MCP)**;
+- **in the log** as `ação do MCP` (`origem=mcp`): it shows in `GET /logs`, in the panel (Logs) and in the diagnostics.

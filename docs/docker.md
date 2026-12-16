@@ -1,223 +1,226 @@
-# Tutorial: Inova Conecta Go no Docker
+# Tutorial: Inova Conecta Go on Docker
 
-Guia passo a passo para quem **nunca subiu o Inova Conecta Go**. No fim você terá, numa
-VPS, o serviço, o banco e o RabbitMQ rodando, o painel aberto no navegador e a primeira
-conexão pareada, pronta para ser usada pelo seu sistema (atendimento, CRM, chatbot) pela API, webhook ou RabbitMQ.
+**English** · **[Português (Brasil)](pt-BR/docker.md)**
 
-Tempo: uns 20 minutos (a primeira compilação da imagem leva de 3 a 8 minutos).
+A step-by-step guide for anyone who **has never set up Inova Conecta Go**. At the end you
+will have, on a VPS, the service, the database and RabbitMQ running, the panel open in
+the browser and the first connection paired, ready to be used by your system (customer
+service, CRM, chatbot) through the API, webhook or RabbitMQ.
 
-> Para o dia a dia de produção (firewall em detalhe, métricas, memória), veja também
-> [producao.md](producao.md). Rotas e eventos: [api.md](api.md).
+Time: about 20 minutes (the first image build takes 3 to 8 minutes).
 
-## Sumário
+> For day-to-day production work (firewall in detail, metrics, memory), see also
+> [production.md](production.md). Routes and events: [api.md](api.md).
 
-1. [O que vai subir](#1-o-que-vai-subir)
-2. [O que você precisa](#2-o-que-você-precisa)
-3. [Instalar o Docker na VPS](#3-instalar-o-docker-na-vps)
-4. [Baixar o código](#4-baixar-o-código)
-5. [Criar o arquivo de configuração (.env)](#5-criar-o-arquivo-de-configuração-env)
-6. [Subir](#6-subir)
-7. [Conferir se está tudo bem](#7-conferir-se-está-tudo-bem)
-8. [Abrir o painel e criar a primeira conexão](#8-abrir-o-painel-e-criar-a-primeira-conexão)
-9. [HTTPS com domínio (recomendado)](#9-https-com-domínio-recomendado)
+## Contents
+
+1. [What will run](#1-what-will-run)
+2. [What you need](#2-what-you-need)
+3. [Install Docker on the VPS](#3-install-docker-on-the-vps)
+4. [Download the code](#4-download-the-code)
+5. [Create the configuration file (.env)](#5-create-the-configuration-file-env)
+6. [Start](#6-start)
+7. [Check that everything is fine](#7-check-that-everything-is-fine)
+8. [Open the panel and create the first connection](#8-open-the-panel-and-create-the-first-connection)
+9. [HTTPS with a domain (recommended)](#9-https-with-a-domain-recommended)
 10. [Firewall](#10-firewall)
-11. [Comandos do dia a dia](#11-comandos-do-dia-a-dia)
-12. [Atualizar para uma versão nova](#12-atualizar-para-uma-versão-nova)
+11. [Day-to-day commands](#11-day-to-day-commands)
+12. [Update to a new version](#12-update-to-a-new-version)
 13. [Backup](#13-backup)
-14. [Problemas comuns](#14-problemas-comuns)
-15. [Sem o Compose: só o contêiner do serviço](#15-sem-o-compose-só-o-contêiner-do-serviço)
+14. [Common problems](#14-common-problems)
+15. [Without Compose: only the service container](#15-without-compose-only-the-service-container)
 
 ---
 
-## 1. O que vai subir
+## 1. What will run
 
-O arquivo `deploy/docker-compose.yml` sobe **três contêineres** que conversam numa rede
-interna (`inova_conecta_net`):
+The `deploy/docker-compose.yml` file starts **three containers** that talk over an
+internal network (`inova_conecta_net`):
 
-| Contêiner | O que é | Porta |
+| Container | What it is | Port |
 |---|---|---|
-| `inova_conecta_go` | o serviço: API, painel (`/painel/`) e MCP (`/mcp`) | `8095` (aberta) |
-| `inova_conecta_postgres` | banco: conexões e **chaves das sessões** | nenhuma (só a rede interna) |
-| `inova_conecta_rabbitmq` | filas dos eventos (mensagens, recibos, status), para o seu sistema consumir | `5672` e `15672`, só na própria máquina por padrão |
+| `inova_conecta_go` | the service: API, panel (`/painel/`) and MCP (`/mcp`) | `8095` (open) |
+| `inova_conecta_postgres` | database: connections and **session keys** | none (internal network only) |
+| `inova_conecta_rabbitmq` | event queues (messages, receipts, status) for your system to consume | `5672` and `15672`, only on the machine itself by default |
 
-Os dados ficam em `/opt/inova-conecta-go` na VPS (`postgres/` e `rabbitmq/`), então
-**apagar ou recriar os contêineres não perde nada**. Os três voltam sozinhos se a VPS
-reiniciar (`restart: unless-stopped`).
+The data lives in `/opt/inova-conecta-go` on the VPS (`postgres/` and `rabbitmq/`), so
+**deleting or recreating the containers loses nothing**. All three come back on their
+own if the VPS restarts (`restart: unless-stopped`).
 
-## 2. O que você precisa
+## 2. What you need
 
-- Uma **VPS Linux** (Ubuntu 22.04/24.04 ou Debian 12), com acesso `root` ou `sudo`.
-  Mínimo: **2 vCPU, 4 GB de RAM e 20 GB de disco** (até umas 50 conexões).
-- **Acesso ao repositório** no GitHub. Ele é **privado**: você precisa de uma conta
-  com acesso à organização `inovaweb-oficial` (veja o passo 4).
-- Opcional, mas recomendado: um **domínio** (ex.: `conecta.suaempresa.com.br`)
-  apontando para o IP da VPS, para usar HTTPS.
+- A **Linux VPS** (Ubuntu 22.04/24.04 or Debian 12) with `root` or `sudo` access.
+  Minimum: **2 vCPU, 4 GB RAM and 20 GB disk** (up to about 50 connections).
+- **Access to the repository** on GitHub. It is **private**: you need an account with
+  access to the `inovaweb-oficial` organization (see step 4).
+- Optional but recommended: a **domain** (e.g. `conecta.yourcompany.com`) pointing to
+  the VPS IP, to use HTTPS.
 
-## 3. Instalar o Docker na VPS
+## 3. Install Docker on the VPS
 
-Entre na VPS (`ssh root@IP-DA-VPS`) e rode:
+Log in to the VPS (`ssh root@VPS-IP`) and run:
 
 ```bash
 curl -fsSL https://get.docker.com | sh
-docker --version          # deve mostrar a versão (24 ou mais nova)
-docker compose version    # deve mostrar o plugin "compose"
+docker --version          # should show the version (24 or newer)
+docker compose version    # should show the "compose" plugin
 ```
 
-Se a VPS já tem Docker, pule este passo.
+If the VPS already has Docker, skip this step.
 
-## 4. Baixar o código
+## 4. Download the code
 
-O repositório é privado, então o `git clone` pede login. O jeito mais simples é o
+The repository is private, so `git clone` asks for a login. The simplest way is the
 GitHub CLI:
 
 ```bash
 apt-get install -y git gh          # Ubuntu/Debian
-gh auth login                      # escolha GitHub.com > HTTPS > "Login with a web browser"
-                                   # (ele mostra um código; abra o link no seu computador)
+gh auth login                      # choose GitHub.com > HTTPS > "Login with a web browser"
+                                   # (it shows a code; open the link on your computer)
 gh repo clone inovaweb-oficial/inova-conecta-go /opt/inova-conecta-go-src
 cd /opt/inova-conecta-go-src
-git checkout v1.0.0                # a versão que você quer instalar
+git checkout v1.0.0                # the version you want to install
 ```
 
-> Alternativa sem o `gh`: crie um **token** no GitHub (Settings > Developer settings >
-> Fine-grained tokens, só leitura do repositório) e use
+> Without `gh`: create a **token** on GitHub (Settings > Developer settings >
+> Fine-grained tokens, read-only access to the repository) and use
 > `git clone https://<token>@github.com/inovaweb-oficial/inova-conecta-go.git`.
-> Não guarde o token em arquivo dentro do projeto.
+> Do not store the token in a file inside the project.
 
-## 5. Criar o arquivo de configuração (.env)
+## 5. Create the configuration file (.env)
 
-O Compose lê as senhas e opções de um arquivo `.env` na pasta `deploy/`. Ele **nunca vai
-para o Git**; existe um modelo, o `.env.example`.
+Compose reads the passwords and options from a `.env` file in the `deploy/` folder. It
+**never goes to Git**; there is a template, `.env.example`.
 
 ```bash
 cd /opt/inova-conecta-go-src/deploy
 cp .env.example .env
 ```
 
-Gere **uma chave diferente para cada campo** (rode o comando uma vez por campo e copie):
+Generate **a different key for each field** (run the command once per field and copy it):
 
 ```bash
 openssl rand -base64 32
 ```
 
-Abra o arquivo (`nano .env`) e preencha **pelo menos**:
+Open the file (`nano .env`) and fill in **at least**:
 
-| Campo | O que é | Exemplo |
+| Field | What it is | Example |
 |---|---|---|
-| `GLOBAL_API_KEY` | chave mestra da API e do painel (é a que o seu sistema usa para chamar a API) | (gerada) |
-| `TOKEN_ENCRYPTION_KEY` | criptografa a chave de cada conexão no banco. **Nunca troque depois de usar** e guarde num cofre de senhas | (gerada) |
-| `POSTGRES_PASSWORD` | senha interna do banco | (gerada) |
-| `RABBITMQ_PASSWORD` | senha interna do RabbitMQ | (gerada) |
-| `VERSION` | versão instalada (vira o nome da imagem) | `1.0.0` |
+| `GLOBAL_API_KEY` | master key for the API and the panel (the one your system uses to call the API) | (generated) |
+| `TOKEN_ENCRYPTION_KEY` | encrypts each connection key in the database. **Never change it after use** and keep it in a password vault | (generated) |
+| `POSTGRES_PASSWORD` | internal database password | (generated) |
+| `RABBITMQ_PASSWORD` | internal RabbitMQ password | (generated) |
+| `VERSION` | installed version (becomes the image name) | `1.0.0` |
 
-Os outros campos já vêm com valores bons. Os mais comuns de mexer:
+The other fields already have good values. The ones most often changed:
 
-| Campo | Padrão | Quando mudar |
+| Field | Default | When to change |
 |---|---|---|
-| `CONECTA_PORT` | `8095` | se a porta estiver ocupada por outro programa |
-| `RABBITMQ_BIND` | `127.0.0.1` | `0.0.0.0` se o sistema que consome as filas estiver em **outra** máquina (veja o passo 10) |
-| `DEVICE_NAME` | `Inova Conecta` | nome que aparece no celular em "Aparelhos conectados" |
-| `QUEUE_MAX_LENGTH` | `0` | limite de mensagens por fila (dá para mudar depois pelo painel) |
-| `CONECTA_MEMORY` | `2g` | limite de memória do serviço (mantenha `CONECTA_GOMEMLIMIT` ~10% abaixo) |
+| `CONECTA_PORT` | `8095` | if the port is used by another program |
+| `RABBITMQ_BIND` | `127.0.0.1` | `0.0.0.0` if the system that consumes the queues is on **another** machine (see step 10) |
+| `DEVICE_NAME` | `Inova Conecta` | name shown on the phone under "Linked devices" |
+| `QUEUE_MAX_LENGTH` | `0` | message limit per queue (can be changed later in the panel) |
+| `CONECTA_MEMORY` | `2g` | service memory limit (keep `CONECTA_GOMEMLIMIT` ~10% below it) |
 
-Salve (`Ctrl+O`, `Enter`, `Ctrl+X` no nano) e proteja o arquivo:
+Save (`Ctrl+O`, `Enter`, `Ctrl+X` in nano) and protect the file:
 
 ```bash
 chmod 600 .env
 ```
 
-## 6. Subir
+## 6. Start
 
-Ainda na pasta `deploy/`:
+Still in the `deploy/` folder:
 
 ```bash
 docker compose up -d --build
 ```
 
-- `--build` compila a imagem do Inova Conecta Go a partir do código (painel + serviço).
-  Na primeira vez leva alguns minutos; nas próximas, só o que mudou.
-- `-d` deixa rodando em segundo plano.
-- O serviço só sobe depois que o banco e o RabbitMQ estão prontos. O RabbitMQ leva uns
-  **40 segundos** na primeira subida.
+- `--build` builds the Inova Conecta Go image from the code (panel + service). The
+  first time takes a few minutes; afterwards, only what changed.
+- `-d` keeps it running in the background.
+- The service only starts after the database and RabbitMQ are ready. RabbitMQ takes
+  about **40 seconds** on the first start.
 
-## 7. Conferir se está tudo bem
+## 7. Check that everything is fine
 
 ```bash
 docker compose ps
 ```
 
-Os três devem aparecer como **`healthy`** (se algum estiver `starting`, espere um
-minuto e rode de novo). Depois:
+All three must show as **`healthy`** (if one is `starting`, wait a minute and run it
+again). Then:
 
 ```bash
 curl http://localhost:8095/health
 # {"database":"ok","panel":"index-....js","status":"ok","version":"1.0.0"}
 ```
 
-Para ver o que o serviço está fazendo:
+To see what the service is doing:
 
 ```bash
-docker compose logs -f inova-conecta      # Ctrl+C para sair
+docker compose logs -f inova-conecta      # Ctrl+C to exit
 ```
 
-As tabelas do banco são criadas sozinhas na primeira subida.
+The database tables are created automatically on the first start.
 
-## 8. Abrir o painel e criar a primeira conexão
+## 8. Open the panel and create the first connection
 
-1. No navegador: `http://IP-DA-VPS:8095/painel/` (ou o seu domínio, depois do passo 9).
-2. **URL da API:** o mesmo endereço sem `/painel/` (ex.: `http://IP-DA-VPS:8095`).
-   **API Key:** a `GLOBAL_API_KEY` do `.env`.
-3. Aba **Conexões** > **Nova**: dê um nome (ex.: `comercial`). Se quiser receber os
-   eventos, preencha a URL do webhook e/ou ligue o RabbitMQ.
-4. Clique na conexão > **Conectar** > leia o **QR code** com o celular
-   (WhatsApp > Aparelhos conectados > Conectar aparelho). Também dá para usar o
-   **código de pareamento** informando o número.
-5. Pronto: o status vira **Conectada**. O painel se atualiza sozinho.
+1. In the browser: `http://VPS-IP:8095/painel/` (or your domain, after step 9).
+2. **API URL:** the same address without `/painel/` (e.g. `http://VPS-IP:8095`).
+   **API Key:** the `GLOBAL_API_KEY` from `.env`.
+3. **Connections** tab > **New**: give it a name (e.g. `sales`). To receive events,
+   fill in the webhook URL and/or turn on RabbitMQ.
+4. Click the connection > **Connect** > scan the **QR code** with the phone
+   (WhatsApp > Linked devices > Link a device). You can also use the **pairing code**
+   by entering the number.
+5. Done: the status becomes **Connected**. The panel updates on its own.
 
-Para testar o envio pela aba **Testar** da conexão ou pela API:
+To test sending, use the connection's **Test** tab or the API:
 
 ```bash
-curl -X POST http://IP-DA-VPS:8095/send/text \
-  -H "apikey: <chave-da-conexão>" -H "Content-Type: application/json" \
-  -d '{"number":"5511999999999","text":"Olá!"}'
+curl -X POST http://VPS-IP:8095/send/text \
+  -H "apikey: <connection-key>" -H "Content-Type: application/json" \
+  -d '{"number":"5511999999999","text":"Hello!"}'
 ```
 
-(A chave da conexão aparece em **Visão geral** > Chave da conexão.)
+(The connection key is under **Overview** > Connection key.)
 
-## 9. HTTPS com domínio (recomendado)
+## 9. HTTPS with a domain (recommended)
 
-Sem HTTPS, a chave global trafega aberta. O jeito mais simples é o **Caddy**, que tira e
-renova o certificado sozinho.
+Without HTTPS, the global key travels in the clear. The simplest way is **Caddy**, which
+gets and renews the certificate on its own.
 
-1. Aponte o domínio para o IP da VPS (registro **A** no seu DNS) e espere propagar.
-2. Instale e configure:
+1. Point the domain to the VPS IP (an **A** record in your DNS) and wait for it to propagate.
+2. Install and configure:
 
 ```bash
 apt-get install -y caddy
 cat > /etc/caddy/Caddyfile <<'EOF'
-conecta.suaempresa.com.br {
+conecta.yourcompany.com {
     reverse_proxy 127.0.0.1:8095
 }
 EOF
 systemctl reload caddy
 ```
 
-3. No `.env`, feche a porta `8095` para fora (`CONECTA_BIND=127.0.0.1`) e rode
-   `docker compose up -d` de novo. Agora tudo passa pelo `https://conecta.suaempresa.com.br`.
+3. In `.env`, close port `8095` to the outside (`CONECTA_BIND=127.0.0.1`) and run
+   `docker compose up -d` again. Everything now goes through `https://conecta.yourcompany.com`.
 
-O painel em tempo real usa um canal aberto (SSE): o Caddy já repassa sem precisar de
-ajuste. Com **nginx**, desligue o buffer nesse caminho (`proxy_buffering off;`).
+The real-time panel uses an open channel (SSE): Caddy passes it through with no extra
+setup. With **nginx**, turn off buffering for that path (`proxy_buffering off;`).
 
 ## 10. Firewall
 
-| Porta | Quem pode acessar |
+| Port | Who may access it |
 |---|---|
-| `22` (SSH) | você |
-| `80` e `443` | todos (se usar o Caddy do passo 9) |
-| `8095` | só se **não** usar HTTPS; de preferência, só o IP do sistema que usa a API |
-| `5672` e `15672` (RabbitMQ) | **só o IP de quem consome as filas**, e só se estiver em outra máquina |
+| `22` (SSH) | you |
+| `80` and `443` | everyone (if you use Caddy from step 9) |
+| `8095` | only if you do **not** use HTTPS; preferably, only the IP of the system that uses the API |
+| `5672` and `15672` (RabbitMQ) | **only the IP of whoever consumes the queues**, and only if it is on another machine |
 
-Exemplo com UFW (o sistema que consome as filas está em outra máquina, IP `203.0.113.10`):
+UFW example (the system that consumes the queues is on another machine, IP `203.0.113.10`):
 
 ```bash
 ufw allow 22/tcp
@@ -227,87 +230,87 @@ ufw allow from 203.0.113.10 to any port 15672 proto tcp
 ufw enable
 ```
 
-> O Docker abre as portas publicadas **por fora** do UFW. Por isso o RabbitMQ vem
-> ligado só em `127.0.0.1`: mude `RABBITMQ_BIND=0.0.0.0` **junto** com as regras acima
-> (ou use o firewall do provedor da VPS). Mais detalhes em [producao.md](producao.md#firewall).
+> Docker opens published ports **outside** of UFW. That is why RabbitMQ is bound only to
+> `127.0.0.1` by default: change `RABBITMQ_BIND=0.0.0.0` **together** with the rules
+> above (or use your VPS provider's firewall). More in [production.md](production.md#firewall).
 
-## 11. Comandos do dia a dia
+## 11. Day-to-day commands
 
-Sempre na pasta `/opt/inova-conecta-go-src/deploy`:
+Always in the `/opt/inova-conecta-go-src/deploy` folder:
 
-| Para… | Comando |
+| To… | Command |
 |---|---|
-| ver se está tudo de pé | `docker compose ps` |
-| ver os logs do serviço | `docker compose logs -f --tail 200 inova-conecta` |
-| reiniciar só o serviço (as conexões voltam sozinhas, sem QR) | `docker compose restart inova-conecta` |
-| parar tudo (sem perder nada) | `docker compose stop` |
-| ligar de novo | `docker compose start` |
-| ver uso de CPU e memória | `docker stats --no-stream` |
+| see if everything is up | `docker compose ps` |
+| see the service logs | `docker compose logs -f --tail 200 inova-conecta` |
+| restart only the service (connections come back on their own, no QR) | `docker compose restart inova-conecta` |
+| stop everything (nothing is lost) | `docker compose stop` |
+| start again | `docker compose start` |
+| see CPU and memory use | `docker stats --no-stream` |
 
-O painel também mostra tudo isso: **Início** (resumo), **Logs** (ao vivo), **Servidor**
-(limite das filas, ações da IA) e o **Diagnóstico** de cada conexão.
+The panel also shows all of this: **Home** (summary), **Logs** (live), **Server**
+(queue limit, AI actions) and each connection's **Diagnostics**.
 
-## 12. Atualizar para uma versão nova
+## 12. Update to a new version
 
 ```bash
 cd /opt/inova-conecta-go-src
 git fetch --tags
-git checkout v1.1.0              # a versão nova
+git checkout v1.1.0              # the new version
 cd deploy
 nano .env                         # VERSION=1.1.0
 docker compose up -d --build inova-conecta
 ```
 
-Só o serviço é recriado; banco e RabbitMQ continuam. As conexões voltam sozinhas, **sem
-QR**, e o painel aberto se atualiza para a versão nova sozinho. Para voltar atrás, faça o
-mesmo com a versão anterior.
+Only the service is recreated; the database and RabbitMQ keep running. Connections come
+back on their own, **without QR**, and an open panel updates itself to the new version.
+To roll back, do the same with the previous version.
 
 ## 13. Backup
 
-O que importa está no banco: conexões e **chaves das sessões**. **Perder o banco =
-parear todos os números de novo.**
+What matters is in the database: connections and **session keys**. **Losing the database
+= pairing every number again.**
 
 ```bash
-# backup (rode todo dia, por exemplo no cron, e copie para fora da VPS)
+# backup (run it every day, e.g. with cron, and copy it off the VPS)
 docker exec inova_conecta_postgres pg_dump -U conecta -d conecta -Fc > conecta-$(date +%F).dump
 ```
 
-Guarde junto, num cofre de senhas, a `TOKEN_ENCRYPTION_KEY`: sem ela o backup não serve.
-Restauração e detalhes: [producao.md, Backup](producao.md#backup-e-restauração).
+Keep the `TOKEN_ENCRYPTION_KEY` with it, in a password vault: without it the backup is
+useless. Restore and details: [production.md, Backup](production.md#backup-and-restore).
 
-## 14. Problemas comuns
+## 14. Common problems
 
-| Sintoma | O que fazer |
+| Symptom | What to do |
 |---|---|
-| `defina GLOBAL_API_KEY no .env` ao subir | faltou preencher o campo no `.env` (passo 5) |
-| `port is already allocated` | a porta está em uso: troque `CONECTA_PORT` (ou `RABBITMQ_AMQP_PORT`) no `.env` |
-| RabbitMQ fica `starting` por mais de 2 minutos | `docker compose logs rabbitmq`; normalmente é pouca memória na VPS |
-| `/health` responde `503` | o banco não respondeu: `docker compose logs postgres` |
-| painel abre mas não entra | confira a **URL da API** (sem `/painel/`) e a `GLOBAL_API_KEY` |
-| QR expira sem ler | são 4 QR (uns 2 minutos); peça **Conectar** de novo |
-| conexão cai e volta toda hora | aba **Diagnóstico** da conexão: mostra o motivo e o que fazer |
-| seu sistema não recebe os eventos | aba **Diagnóstico** da conexão: "webhook respondendo" e "RabbitMQ"; e o botão **Testar webhook** |
-| errei a `TOKEN_ENCRYPTION_KEY` | volte a chave antiga; com outra chave, as conexões precisam ser criadas de novo |
+| `defina GLOBAL_API_KEY no .env` on start | the field is missing in `.env` (step 5) |
+| `port is already allocated` | the port is in use: change `CONECTA_PORT` (or `RABBITMQ_AMQP_PORT`) in `.env` |
+| RabbitMQ stays `starting` for more than 2 minutes | `docker compose logs rabbitmq`; it is usually low memory on the VPS |
+| `/health` answers `503` | the database did not answer: `docker compose logs postgres` |
+| the panel opens but does not sign in | check the **API URL** (without `/painel/`) and the `GLOBAL_API_KEY` |
+| the QR expires without being scanned | there are 4 QR codes (about 2 minutes); ask to **Connect** again |
+| the connection keeps dropping and coming back | the connection's **Diagnostics** tab shows the reason and what to do |
+| your system does not receive the events | the connection's **Diagnostics** tab: "webhook responding" and "RabbitMQ"; and the **Test webhook** button |
+| wrong `TOKEN_ENCRYPTION_KEY` | put the old key back; with another key, the connections must be created again |
 
-Uma IA (Claude ou outra) também pode diagnosticar pelo **MCP**: ligue na aba **Servidor**
-do painel e siga as instruções de lá.
+An AI (Claude or another) can also diagnose through **MCP**: turn it on in the panel's
+**Server** tab and follow the instructions there.
 
-## 15. Sem o Compose: só o contêiner do serviço
+## 15. Without Compose: only the service container
 
-Se você já tem Postgres (e, se quiser, RabbitMQ) em outro lugar, dá para subir só o
-serviço:
+If you already have Postgres (and, optionally, RabbitMQ) elsewhere, you can run only the
+service:
 
 ```bash
 cd /opt/inova-conecta-go-src
 docker build --build-arg VERSION=1.0.0 -t inova-conecta-go:1.0.0 .
 
 docker run -d --name inova_conecta_go --restart unless-stopped -p 8095:8095 \
-  -e DATABASE_URL="postgres://usuario:senha@host-do-banco:5432/conecta?sslmode=disable" \
-  -e GLOBAL_API_KEY="<chave gerada>" \
-  -e TOKEN_ENCRYPTION_KEY="<chave gerada>" \
-  -e AMQP_URL="amqp://usuario:senha@host-do-rabbit:5672/" \
+  -e DATABASE_URL="postgres://user:password@db-host:5432/conecta?sslmode=disable" \
+  -e GLOBAL_API_KEY="<generated key>" \
+  -e TOKEN_ENCRYPTION_KEY="<generated key>" \
+  -e AMQP_URL="amqp://user:password@rabbit-host:5672/" \
   inova-conecta-go:1.0.0
 ```
 
-Sem `AMQP_URL`, os eventos vão só por webhook. A lista completa de variáveis está em
-[api.md, seção 2](api.md#2-configuração).
+Without `AMQP_URL`, events go only over webhook. The full list of variables is in
+[api.md, section 2](api.md#2-configuration).

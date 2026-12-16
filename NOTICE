@@ -1,18 +1,80 @@
 Inova Conecta Go
-Copyright 2026 InovaWeb
+Copyright (C) 2026 InovaWeb
 
-Este produto é licenciado sob a GNU General Public License, versão 3 (GPL-3.0-only;
-veja o arquivo LICENSE). Quem receber o programa (código ou binário) tem direito ao
-código-fonte correspondente, nas mesmas condições.
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 3 (GPL-3.0-only), as
+published by the Free Software Foundation, with the additional terms below
+(section 7 of the license). See the LICENSE file for the full license text.
 
-Este produto usa, como dependência, software de terceiros com licenças próprias,
-listado em THIRD_PARTY_LICENSES.md. Em especial:
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
 
-- whatsmeow (https://github.com/tulir/whatsmeow), de Tulir Asokan,
-  sob a Mozilla Public License 2.0, usada como biblioteca do protocolo.
-- libsignal (https://github.com/tulir/libsignal-protocol-go), sob a
-  GNU General Public License v3.0, usada pela whatsmeow para a criptografia.
+--------------------------------------------------------------------------------
+ADDITIONAL TERMS (GNU GPL v3, section 7)
+--------------------------------------------------------------------------------
 
-Inova Conecta Go é um projeto independente. Não é afiliado, patrocinado nem
-endossado pela Meta Platforms, Inc. ou por qualquer serviço de mensagens.
-Nomes de produtos de terceiros pertencem aos seus donos.
+1. Preservation of legal notices and author attribution (section 7(b)).
+   The web panel displays, as its Appropriate Legal Notices, the credit
+   "Inova Conecta Go · © 2026 InovaWeb · Desenvolvido por InovaWeb · Licença
+   GPL-3.0" (Portuguese for "Developed by InovaWeb"; a translated panel may show
+   the same credit in its language) in the footer of every screen and on the
+   sign-in screen. Any copy or modified
+   version that keeps an interactive user interface must keep this copyright
+   notice and the "Desenvolvido por InovaWeb" / "Developed by InovaWeb"
+   attribution visible and legible in
+   that interface. Modified versions may add their own credits next to it.
+
+2. Modified versions (section 7(c)).
+   Modified versions must be clearly marked as modified and must not be
+   presented as the official Inova Conecta Go. Misrepresenting the origin of
+   the software is prohibited.
+
+3. Trademarks (section 7(e)).
+   This license grants no rights to use the name "Inova Conecta Go", the
+   "InovaWeb" name, or their logos, except as needed to keep the notices in
+   item 1 and to truthfully describe the origin of the software. Modified
+   versions that are distributed must use a different name and logo.
+
+--------------------------------------------------------------------------------
+THIRD-PARTY SOFTWARE
+--------------------------------------------------------------------------------
+
+This product uses third-party software as dependencies, each under its own
+license, listed in THIRD_PARTY_LICENSES.md. In particular:
+
+- whatsmeow (https://github.com/tulir/whatsmeow), by Tulir Asokan, under the
+  Mozilla Public License 2.0, used as the protocol library.
+- libsignal (https://github.com/tulir/libsignal-protocol-go), under the GNU
+  General Public License v3.0, used by whatsmeow for encryption.
+
+Inova Conecta Go is an independent project. It is not affiliated with,
+sponsored by or endorsed by Meta Platforms, Inc. or any messaging service.
+Third-party product names belong to their owners.
+
+================================================================================
+Português (Brasil) — tradução informativa; em caso de dúvida, vale o texto em inglês.
+================================================================================
+
+Inova Conecta Go — Copyright (C) 2026 InovaWeb. Licenciado sob a GNU GPL versão 3
+(GPL-3.0-only), com os termos adicionais abaixo (seção 7 da licença). Texto
+completo da licença no arquivo LICENSE.
+
+TERMOS ADICIONAIS (GNU GPL v3, seção 7)
+
+1. Preservação dos avisos legais e da autoria (seção 7(b)). O painel web mostra,
+   como seus Avisos Legais Apropriados, o crédito "Inova Conecta Go · © 2026
+   InovaWeb · Desenvolvido por InovaWeb · Licença GPL-3.0" no rodapé de todas as
+   telas e na tela de entrada. Toda cópia ou versão modificada que mantenha uma
+   interface interativa deve manter esse aviso de copyright e a atribuição
+   "Desenvolvido por InovaWeb" visíveis e legíveis nessa interface. Versões
+   modificadas podem acrescentar os próprios créditos ao lado.
+
+2. Versões modificadas (seção 7(c)). Versões modificadas devem ser identificadas
+   claramente como modificadas e não podem ser apresentadas como o Inova Conecta
+   Go oficial. É proibido falsificar a origem do software.
+
+3. Marcas (seção 7(e)). Esta licença não dá direito de usar o nome "Inova Conecta
+   Go", o nome "InovaWeb" ou seus logos, exceto para manter os avisos do item 1 e
+   para descrever com verdade a origem do software. Versões modificadas que forem
+   distribuídas devem usar outro nome e outro logo.

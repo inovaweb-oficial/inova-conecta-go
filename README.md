@@ -2,83 +2,85 @@
 
 <img src="docs/assets/banner.png" alt="Inova Conecta Go" width="100%">
 
+**English** · **[Português (Brasil)](README.pt-BR.md)**
+
 <br>
 
-[![Versão](https://img.shields.io/badge/versão-1.0.0-10b981?style=for-the-badge)](https://github.com/inovaweb-oficial/inova-conecta-go/releases)
-[![Licença GPL-3.0](https://img.shields.io/badge/licença-GPL--3.0-0f766e?style=for-the-badge)](LICENSE)
+[![Version](https://img.shields.io/badge/version-1.0.0-10b981?style=for-the-badge)](https://github.com/inovaweb-oficial/inova-conecta-go/releases)
+[![License GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-0f766e?style=for-the-badge)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8?style=for-the-badge&logo=go&logoColor=white)](go.mod)
-[![Docker](https://img.shields.io/badge/Docker-pronto-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docs/producao.md)
-[![Documentação](https://img.shields.io/badge/documentação-api.md-14b8a6?style=for-the-badge)](docs/api.md)
-[![Comunidade](https://img.shields.io/badge/comunidade-participe-0ea5a4?style=for-the-badge)](https://github.com/inovaweb-oficial/inova-conecta-go/issues)
+[![Docker](https://img.shields.io/badge/Docker-ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docs/docker.md)
+[![Documentation](https://img.shields.io/badge/docs-api.md-14b8a6?style=for-the-badge)](docs/api.md)
+[![Community](https://img.shields.io/badge/community-join-0ea5a4?style=for-the-badge)](https://github.com/inovaweb-oficial/inova-conecta-go/issues)
 
-**[Instalação com Docker](docs/docker.md)** ·
-**[Documentação](docs/api.md)** ·
-**[Comunidade](https://github.com/inovaweb-oficial/inova-conecta-go/issues)** ·
-**[Suporte](mailto:suporte@inovaweb.com.br)**
+**[Docker installation](docs/docker.md)** ·
+**[Documentation](docs/api.md)** ·
+**[Community](https://github.com/inovaweb-oficial/inova-conecta-go/issues)** ·
+**[Support](mailto:suporte@inovaweb.com.br)**
 
 </div>
 
 ---
 
-## Sobre
+## About
 
-O **Inova Conecta Go** é uma API para conectar contas de mensageria **multiaparelho** e integrá-las a qualquer sistema: atendimento, CRM, chatbots e automações. Cada conexão funciona como um aparelho vinculado. Você pareia por QR code ou por código, e a conexão fica salva e volta sozinha quando o serviço reinicia.
+**Inova Conecta Go** is an API to connect **multi-device** messaging accounts and integrate them with any system: customer service, CRM, chatbots and automations. Each connection works as a linked device. You pair it with a QR code or a pairing code, and the connection is saved and comes back on its own when the service restarts.
 
-Ele é escrito em **Go** sobre a biblioteca [whatsmeow](https://github.com/tulir/whatsmeow). Já vem com **painel web**, **servidor MCP** para IA e entrega de eventos por **webhook e RabbitMQ sem perder mensagem**. As rotas de envio seguem o formato mais usado pelo mercado, então quem já integra com outras APIs do tipo troca sem reescrever o sistema.
+It is written in **Go** on top of the [whatsmeow](https://github.com/tulir/whatsmeow) library. It ships with a **web panel**, an **MCP server** for AI, and event delivery over **webhook and RabbitMQ without losing messages**. The sending routes follow the format most used in the market, so if you already integrate with similar APIs you can switch without rewriting your system.
 
-O projeto é gratuito e de código aberto, sob a licença **GPL-3.0**.
+The project is free and open source, under the **GPL-3.0** license.
 
 > [!NOTE]
-> Projeto independente, sem afiliação com a Meta Platforms, Inc. ou com qualquer serviço de mensagens. Nomes de produtos de terceiros pertencem aos seus donos.
+> Independent project, not affiliated with Meta Platforms, Inc. or any messaging service. Third-party product names belong to their owners.
 
-## Recursos
+## Features
 
-### Conexões
-- Pareamento por **QR code** ou **código de pareamento**, com limite de QR para nunca ficar em loop.
-- **Reconexão automática**, com espera crescente, e **retomada de todas as conexões** quando o serviço sobe.
-- **Proxy por conexão** (HTTP, HTTPS e SOCKS5).
-- **Atualização automática da versão do protocolo**: se o servidor recusar a versão, o serviço busca a atual e reconecta sem pedir QR de novo.
-- **Presença inteligente**: a conta fica offline por padrão para o **celular do dono continuar recebendo notificações**, e só aparece "digitando" quando o seu sistema pede.
+### Connections
+- Pairing with a **QR code** or a **pairing code**, with a QR limit so it never loops.
+- **Automatic reconnection** with growing backoff, and **all connections resumed** when the service starts.
+- **Per-connection proxy** (HTTP, HTTPS and SOCKS5).
+- **Automatic protocol version update**: if the server rejects the version, the service fetches the current one and reconnects without asking for a new QR.
+- **Smart presence**: the account stays offline by default so **the owner's phone keeps receiving notifications**, and only shows "typing" when your system asks for it.
 
-### Envio
-- Texto, imagem, vídeo, documento, **áudio de voz** (converte para ogg/opus), **figurinha** (inclusive animada), localização, contato, enquete e link com prévia.
-- **Botões**, **carrossel** e **Pix** no formato que o servidor aceita hoje.
-- Responder com **citação completa**, reagir, **editar**, apagar, marcar como lida e mencionar todos do grupo.
-- **Mensagens temporárias** respeitadas: o tempo da conversa é aprendido e aplicado nos envios.
-- Número brasileiro **com ou sem o 9º dígito**.
+### Sending
+- Text, image, video, document, **voice notes** (converted to ogg/opus), **stickers** (animated too), location, contact, poll and link with preview.
+- **Buttons**, **carousel** and **Pix** in the format the server accepts today.
+- Reply with a **full quote**, react, **edit**, delete, mark as read and mention everyone in a group.
+- **Disappearing messages** respected: the chat timer is learned and applied to what you send.
+- Brazilian numbers **with or without the 9th digit**.
 
-### Eventos
-- **Webhook** e **RabbitMQ**, juntos ou separados, com filas de nome legível: `<empresa>.<conexão>.<id>.<evento>`.
-- **Nenhum evento se perde**: se o destino estiver fora do ar, o evento espera no banco e é entregue depois, **na ordem**.
-- Toda pessoa vem com **número e LID** (`identity`), já resolvidos.
-- **Aviso de configuração alterada** (`InstanceUpdated`): o seu sistema fica sempre em dia, mesmo quando alguém muda algo pelo painel.
-- **Limite de mensagens por fila** do RabbitMQ, configurável no painel: se quem consome parar, cada fila guarda no máximo N mensagens e descarta só as mais antigas. O painel avisa quando alguma fila chega ao limite.
+### Events
+- **Webhook** and **RabbitMQ**, together or separately, with readable queue names: `<company>.<connection>.<id>.<event>`.
+- **No event is lost**: if the destination is down, the event waits in the database and is delivered later, **in order**.
+- Every person comes with **phone number and LID** (`identity`), already resolved.
+- **Configuration changed notice** (`InstanceUpdated`): your system is always up to date, even when someone changes something in the panel.
+- **Per-queue message limit** for RabbitMQ, set in the panel: if the consumer stops, each queue keeps at most N messages and drops only the oldest ones. The panel warns when a queue reaches the limit.
 
-### Importação de conversas
-- Traz o **histórico de um período** ao parear, só pelo webhook, em lotes, com **cancelamento** a qualquer momento.
-- No fim, completa o **nome da agenda** e o **número** dos contatos.
+### Chat history import
+- Brings the **history of a period** when pairing, only over webhook, in batches, with **cancellation** at any time.
+- At the end, it fills in the contacts' **address book name** and **phone number**.
 
-### Painel, IA e operação
-- **Painel web embutido** em `/painel/`: conexões, QR na tela, eventos explicados, logs, diagnóstico, **Referência** da API e **Explorador** para testar rotas.
-- O painel se atualiza **em tempo real** (SSE) e uma versão nova aparece sozinha, sem Shift+F5.
-- **Servidor MCP** em `/mcp`: a sua IA opera e diagnostica o serviço à distância (conexões, filas do RabbitMQ, CPU/memória/disco, configurações, reinício), em modo só leitura ou completo. As ações destrutivas pedem confirmação **na própria conversa**, e tudo o que a IA faz fica registrado por 90 dias.
-- **Docker Compose** de produção com Postgres e RabbitMQ, `/health`, métricas no formato do **Prometheus** e logs em JSON.
+### Panel, AI and operations
+- **Embedded web panel** at `/painel/`: connections, QR on screen, explained events, logs, diagnostics, API **Reference** and an **Explorer** to try the routes.
+- The panel updates **in real time** (SSE), and a new version shows up on its own, without a hard refresh.
+- **MCP server** at `/mcp`: your AI operates and diagnoses the service remotely (connections, RabbitMQ queues, CPU/memory/disk, settings, restart), in read-only or full mode. Destructive actions ask for confirmation **in the conversation itself**, and everything the AI does is logged for 90 days.
+- Production **Docker Compose** with Postgres and RabbitMQ, `/health`, **Prometheus** metrics and JSON logs.
 
-### Estabilidade
-Partimos de problemas reais e recorrentes de APIs do mesmo tipo. Por isso o serviço:
-- não deixa a conexão "zumbi": se o servidor parar de responder, a conexão é refeita sozinha;
-- não gera QR fantasma depois de parar ou apagar uma conexão;
-- recupera a **primeira mensagem de um contato novo** pedindo a cópia ao celular quando ela não pode ser aberta;
-- põe na **conversa certa** a mensagem que você manda pelo celular;
-- não trava com **grupos grandes**;
-- dá um **sinal de uso** periódico para o aparelho vinculado não ser desligado por inatividade;
-- protege cada tarefa para que um erro inesperado não derrube as outras conexões.
+### Stability
+We started from real, recurring problems of APIs of the same kind. That is why the service:
+- does not leave "zombie" connections: if the server stops answering, the connection is rebuilt on its own;
+- does not create ghost QR codes after a connection is stopped or deleted;
+- recovers the **first message from a new contact** by asking the phone for a copy when it cannot be decrypted;
+- puts the message you send from the phone in the **right chat**;
+- does not freeze with **large groups**;
+- sends a periodic **usage signal** so the linked device is not removed for inactivity;
+- isolates each task so an unexpected error does not take down the other connections.
 
-## Começo rápido
+## Quick start
 
-> **Primeira vez?** Siga o **[tutorial passo a passo de instalação com Docker](docs/docker.md)**: instalar o Docker na VPS, baixar o código, gerar as chaves, subir, conferir, abrir o painel, HTTPS, firewall, atualizar e backup.
+> **First time?** Follow the **[step-by-step Docker installation tutorial](docs/docker.md)**: install Docker on the VPS, download the code, generate the keys, start, check, open the panel, HTTPS, firewall, updates and backup.
 
-Requisitos: **Docker 24+** com o plugin `docker compose`.
+Requirements: **Docker 24+** with the `docker compose` plugin.
 
 ```bash
 git clone https://github.com/inovaweb-oficial/inova-conecta-go.git inova-conecta-go
@@ -86,140 +88,147 @@ cd inova-conecta-go/deploy
 cp .env.example .env
 ```
 
-Preencha o `.env` (gere cada chave com `openssl rand -base64 32`, uma diferente para cada campo) e suba:
+Fill in the `.env` (generate each key with `openssl rand -base64 32`, a different one for each field) and start:
 
 ```bash
 docker compose up -d --build
-docker compose ps                 # os três serviços devem ficar "healthy"
+docker compose ps                 # the three services must become "healthy"
 curl http://localhost:8095/health # {"database":"ok","status":"ok","version":"..."}
 ```
 
-Abra `http://localhost:8095/painel/`, entre com a URL e a `GLOBAL_API_KEY` e crie a primeira conexão.
+Open `http://localhost:8095/painel/`, sign in with the URL and the `GLOBAL_API_KEY`, and create the first connection.
 
-Pela API, o mesmo fluxo fica assim:
+The same flow through the API:
 
 ```bash
-# 1. cria a conexão (devolve o id e a chave da conexão)
+# 1. create the connection (returns the id and the connection key)
 curl -X POST http://localhost:8095/instances \
   -H "apikey: $GLOBAL_API_KEY" -H "Content-Type: application/json" \
-  -d '{"name":"comercial","webhookUrl":"https://meu-sistema.exemplo/webhook","events":["MESSAGE","CONNECTION","QRCODE"]}'
+  -d '{"name":"sales","webhookUrl":"https://my-system.example/webhook","events":["MESSAGE","CONNECTION","QRCODE"]}'
 
-# 2. conecta e mostra o QR em imagem
+# 2. connect and get the QR as an image
 curl -X POST http://localhost:8095/instances/<id>/connect -H "apikey: $GLOBAL_API_KEY"
 curl http://localhost:8095/instances/<id>/qr.png -H "apikey: $GLOBAL_API_KEY" -o qr.png
 
-# 3. envia uma mensagem com a chave da conexão
+# 3. send a message with the connection key
 curl -X POST http://localhost:8095/send/text \
-  -H "apikey: <chave-da-conexao>" -H "Content-Type: application/json" \
-  -d '{"number":"5511999999999","text":"Olá!"}'
+  -H "apikey: <connection-key>" -H "Content-Type: application/json" \
+  -d '{"number":"5511999999999","text":"Hello!"}'
 ```
 
-Firewall, backup, HTTPS, métricas e atualização de versão estão em **[docs/producao.md](docs/producao.md)**.
+Firewall, backup, HTTPS, metrics and version updates are in **[docs/production.md](docs/production.md)**.
 
-## Configuração
+## Configuration
 
-Variáveis principais (a lista completa e os valores padrão estão em [docs/api.md, seção 2](docs/api.md#2-configuração)):
+Main variables (the full list and default values are in [docs/api.md, section 2](docs/api.md#2-configuration)):
 
-| Variável | Para que serve |
+| Variable | What it is for |
 |---|---|
-| `DATABASE_URL` | Postgres (cadastro das conexões e chaves de sessão) |
-| `GLOBAL_API_KEY` | Chave global: acesso total à API e ao painel |
-| `TOKEN_ENCRYPTION_KEY` | Criptografa a chave de cada conexão no banco (não troque depois de usar) |
-| `AMQP_URL` | RabbitMQ (opcional). Sem ele, os eventos vão só por webhook |
-| `QUEUE_MAX_LENGTH` | Limite inicial de mensagens por fila do RabbitMQ (0 = sem limite); depois se troca pelo painel, aba **Servidor** |
-| `PORT` | Porta da API (padrão `8095`) |
-| `QUEUE_NAMING` | Nome das filas: `descriptive` (padrão) ou `classic` |
-| `DEVICE_NAME` | Nome que aparece em "Aparelhos conectados" |
-| `FFMPEG_PATH` | ffmpeg para áudio de voz, figurinha e prévia de vídeo (a imagem Docker já traz) |
-| `PANEL_ENABLED`, `MCP_ENABLED`, `MCP_READONLY` | Painel web e servidor MCP |
-| `CORS_ORIGINS`, `METRICS_KEY`, `LOG_LEVEL`, `LOG_FORMAT` | Origens do navegador, chave do `/metrics` e logs |
+| `DATABASE_URL` | Postgres (connections and session keys) |
+| `GLOBAL_API_KEY` | Global key: full access to the API and the panel |
+| `TOKEN_ENCRYPTION_KEY` | Encrypts each connection key in the database (do not change it after use) |
+| `AMQP_URL` | RabbitMQ (optional). Without it, events go only over webhook |
+| `QUEUE_MAX_LENGTH` | Initial message limit per RabbitMQ queue (0 = no limit); later changed in the panel, **Server** tab |
+| `PORT` | API port (default `8095`) |
+| `QUEUE_NAMING` | Queue names: `descriptive` (default) or `classic` |
+| `DEVICE_NAME` | Name shown under "Linked devices" |
+| `FFMPEG_PATH` | ffmpeg for voice notes, stickers and video previews (the Docker image already includes it) |
+| `PANEL_ENABLED`, `MCP_ENABLED`, `MCP_READONLY` | Web panel and MCP server |
+| `CORS_ORIGINS`, `METRICS_KEY`, `LOG_LEVEL`, `LOG_FORMAT` | Browser origins, `/metrics` key and logs |
 
-**Chaves de acesso:** cabeçalho `apikey: <chave>` (ou `Authorization: Bearer <chave>`). A **chave global** abre tudo; a **chave da conexão** abre só aquela conexão.
+**Access keys:** header `apikey: <key>` (or `Authorization: Bearer <key>`). The **global key** opens everything; a **connection key** opens only that connection.
 
-## Rotas principais
+## Main routes
 
-| Rota | O que faz |
+| Route | What it does |
 |---|---|
-| `POST /instances` · `GET /instances` | Cria e lista conexões |
-| `GET /instances/{id}` · `DELETE /instances/{id}` | Detalhes e exclusão |
-| `PUT /instances/{id}/settings` · `PUT /instances/{id}/proxy` | Webhook, eventos, RabbitMQ, opções e proxy |
-| `POST /instances/{id}/connect` · `GET /instances/{id}/qr.png` | Conecta (QR ou código) e mostra o QR |
-| `POST /instances/{id}/disconnect` · `POST /instances/{id}/logout` | Para ou sai do aparelho |
-| `POST /send/text` · `/send/media` · `/send/sticker` · `/send/location` · `/send/contact` · `/send/poll` · `/send/link` | Envios |
-| `POST /send/button` · `/send/carousel` | Botões, carrossel e Pix |
-| `POST /message/react` · `/edit` · `/delete` · `/markread` · `/presence` | Ações em mensagens |
-| `POST /user/check` · `/user/avatar` · `GET /user/contacts` | Número existe, foto de perfil e contatos |
-| `GET /instances/{id}/diagnostics` · `GET /logs` · `GET /metrics` | Diagnóstico, logs e métricas |
-| `DELETE /instance/history` | Cancela a importação de conversas |
+| `POST /instances` · `GET /instances` | Create and list connections |
+| `GET /instances/{id}` · `DELETE /instances/{id}` | Details and deletion |
+| `PUT /instances/{id}/settings` · `PUT /instances/{id}/proxy` | Webhook, events, RabbitMQ, options and proxy |
+| `POST /instances/{id}/connect` · `GET /instances/{id}/qr.png` | Connect (QR or code) and show the QR |
+| `POST /instances/{id}/disconnect` · `POST /instances/{id}/logout` | Stop or log out of the device |
+| `POST /send/text` · `/send/media` · `/send/sticker` · `/send/location` · `/send/contact` · `/send/poll` · `/send/link` | Sending |
+| `POST /send/button` · `/send/carousel` | Buttons, carousel and Pix |
+| `POST /message/react` · `/edit` · `/delete` · `/markread` · `/presence` | Message actions |
+| `POST /user/check` · `/user/avatar` · `GET /user/contacts` | Number exists, profile picture and contacts |
+| `GET /instances/{id}/diagnostics` · `GET /logs` · `GET /metrics` | Diagnostics, logs and metrics |
+| `DELETE /instance/history` | Cancel the chat history import |
 
-A referência completa, com exemplos em cURL, JavaScript e Python, está no painel (aba **Referência**), em [docs/api.md](docs/api.md) e no `openapi.json` (para Swagger, Postman ou Insomnia). Os eventos estão descritos em [docs/eventos.md](docs/eventos.md).
+The full reference, with cURL, JavaScript and Python examples, is in the panel (**Reference** tab), in [docs/api.md](docs/api.md) and in `openapi.json` (for Swagger, Postman or Insomnia). Events are described in [docs/events.md](docs/events.md).
 
-## Estrutura do projeto
+## Project structure
 
 ```
 inova-conecta-go/
-├── cmd/inova-conecta-go/   # ponto de entrada do binário
+├── cmd/inova-conecta-go/   # binary entry point
 ├── internal/
-│   ├── session/            # conexões: pareamento, reconexão, eventos, importação
-│   ├── httpapi/            # API nativa (/instances, diagnóstico, métricas)
-│   ├── compat/             # rotas de envio e de conexão no formato de mercado
-│   ├── outbound/           # entrega de eventos (webhook, RabbitMQ, fila de saída)
-│   ├── instances/          # cadastro das conexões no Postgres
-│   ├── media/              # mídia, ffmpeg e downloads
-│   ├── mcpsrv/             # servidor MCP
-│   ├── panel/              # painel web compilado e embutido
+│   ├── session/            # connections: pairing, reconnection, events, import
+│   ├── httpapi/            # native API (/instances, diagnostics, metrics)
+│   ├── compat/             # sending and connection routes in the market format
+│   ├── outbound/           # event delivery (webhook, RabbitMQ, outbox)
+│   ├── instances/          # connection records in Postgres
+│   ├── media/              # media, ffmpeg and downloads
+│   ├── mcpsrv/             # MCP server
+│   ├── panel/              # compiled, embedded web panel
 │   └── ...                 # config, database, metrics, secret, logbuf
-├── web/                    # painel (React + Vite + Tailwind)
-├── deploy/                 # Docker Compose de produção
-└── docs/                   # API, eventos, painel, produção e funcionamento
+├── web/                    # panel (React + Vite + Tailwind)
+├── deploy/                 # production Docker Compose
+└── docs/                   # API, events, panel, production, how it works (pt-BR in docs/pt-BR)
 ```
 
-Como o serviço funciona por dentro (regras de conexão, status, LID + número e histórico das fases): [docs/funcionamento.md](docs/funcionamento.md).
+How the service works inside (connection rules, statuses, LID + number, project history): [docs/how-it-works.md](docs/how-it-works.md).
 
-## Tecnologias
+## Technologies
 
-| Camada | Tecnologia |
+| Layer | Technology |
 |---|---|
-| Serviço | Go 1.27, [whatsmeow](https://github.com/tulir/whatsmeow), PostgreSQL, RabbitMQ |
-| Painel | React, Vite, Tailwind CSS, Magic UI |
-| Operação | Docker Compose, Prometheus (métricas), ffmpeg |
+| Service | Go 1.27, [whatsmeow](https://github.com/tulir/whatsmeow), PostgreSQL, RabbitMQ |
+| Panel | React, Vite, Tailwind CSS, Magic UI |
+| Operations | Docker Compose, Prometheus (metrics), ffmpeg |
 
-## Como contribuir
+## Contributing
 
-Contribuições são bem-vindas!
+Contributions are welcome!
 
-1. Abra uma *issue* descrevendo o problema ou a ideia.
-2. Faça um *fork* e crie um *branch* (`git checkout -b minha-melhoria`).
-3. Rode os testes: `go vet ./... && go test ./...` e, no painel, `cd web && npm ci && npm run build`.
-4. Toda rota ou evento novo entra em [docs/api.md](docs/api.md), na **Referência** do painel e no `openapi.json` (`web/scripts/gen-openapi.mjs`).
-5. Abra um *pull request* explicando o que mudou e como testou.
+1. Open an *issue* describing the problem or idea.
+2. *Fork* the repository and create a *branch* (`git checkout -b my-improvement`).
+3. Run the tests: `go vet ./... && go test ./...` and, for the panel, `cd web && npm ci && npm run build`.
+4. Every new route or event goes into [docs/api.md](docs/api.md) (and its pt-BR version), the panel **Reference** and `openapi.json` (`web/scripts/gen-openapi.mjs`).
+5. Open a *pull request* explaining what changed and how you tested it.
 
-Toda contribuição é feita sob a licença GPL-3.0 do projeto.
+All contributions are made under the project's GPL-3.0 license.
 
-## Segurança
+## Security
 
-- Achou uma falha de segurança? **Não abra uma issue pública.** Escreva para **[suporte@inovaweb.com.br](mailto:suporte@inovaweb.com.br)** com o assunto "Segurança".
-- Nada de segredos no repositório: o `.env` é ignorado, e o `.env.example` serve de modelo.
-- Os logs não registram o conteúdo das mensagens.
-- As chaves das conexões ficam no banco como hash e como cópia criptografada (AES-256-GCM).
+- Found a security issue? **Do not open a public issue.** Write to **[suporte@inovaweb.com.br](mailto:suporte@inovaweb.com.br)** with the subject "Security".
+- No secrets in the repository: `.env` is ignored, and `.env.example` is the template.
+- Logs never record message content.
+- Connection keys are stored in the database as a hash and as an encrypted copy (AES-256-GCM).
 
-## Comunidade
+## Community
 
-[![Contribuidores](https://contrib.rocks/image?repo=inovaweb-oficial/inova-conecta-go)](https://github.com/inovaweb-oficial/inova-conecta-go/graphs/contributors)
+[![Contributors](https://contrib.rocks/image?repo=inovaweb-oficial/inova-conecta-go)](https://github.com/inovaweb-oficial/inova-conecta-go/graphs/contributors)
 
-[![Histórico de estrelas](https://api.star-history.com/svg?repos=inovaweb-oficial/inova-conecta-go&type=Date)](https://star-history.com/#inovaweb-oficial/inova-conecta-go&Date)
+[![Star history](https://api.star-history.com/svg?repos=inovaweb-oficial/inova-conecta-go&type=Date)](https://star-history.com/#inovaweb-oficial/inova-conecta-go&Date)
 
-Gostou do projeto? Deixe uma ⭐ para ajudar mais gente a encontrar.
+Like the project? Leave a ⭐ to help more people find it.
 
-## Agradecimentos
+## Acknowledgements
 
-- [Tulir Asokan](https://github.com/tulir) e os colaboradores da **whatsmeow** e da **libsignal**, a base de tudo.
-- A comunidade de código aberto que mantém as bibliotecas listadas em [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+- [Tulir Asokan](https://github.com/tulir) and the contributors of **whatsmeow** and **libsignal**, the foundation of it all.
+- The open source community that maintains the libraries listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
-## Licença
+## Trademark and credits
 
-Distribuído sob a **GNU General Public License v3.0** (GPL-3.0-only). Veja [LICENSE](LICENSE), [NOTICE](NOTICE) e [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+The **Inova Conecta Go** name, the **InovaWeb** name and the logos are **not** licensed. Under the additional terms of the GPL-3.0 (section 7), described in [NOTICE](NOTICE):
+
+- the credit **"© 2026 InovaWeb · Desenvolvido por InovaWeb"** ("Developed by InovaWeb") shown in the panel footer and on the sign-in screen must stay **visible and legible** in any copy or modified version that has a user interface;
+- modified versions must say they were modified, must not present themselves as the official Inova Conecta Go and, if distributed, must use **a different name and logo**.
+
+## License
+
+Distributed under the **GNU General Public License v3.0** (GPL-3.0-only), **with the additional terms of section 7** (credits and trademark). See [LICENSE](LICENSE), [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 <div align="center">
-<sub>Feito com 💚 pela equipe InovaWeb.</sub>
+<sub>Made with 💚 by the InovaWeb team.</sub>
 </div>

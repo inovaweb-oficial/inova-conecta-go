@@ -1,0 +1,267 @@
+# Inova Conecta Go in production
+
+**English** · **[Português (Brasil)](pt-BR/producao.md)**
+
+This guide runs the service on a VPS with Docker, shows how to monitor it, and how to
+switch from Evolution Go to Inova Conecta Go.
+
+> **Installing for the first time?** Start with the [step-by-step tutorial](docker.md).
+
+## Contents
+
+1. [What runs](#what-runs)
+2. [Install](#install)
+3. [Firewall](#firewall)
+4. [Update the version](#update-the-version)
+5. [Backup and restore](#backup-and-restore)
+6. [Metrics](#metrics)
+7. [Logs](#logs)
+8. [Memory and CPU](#memory-and-cpu)
+9. [Switching from Evolution Go](#switching-from-evolution-go)
+
+---
+
+## What runs
+
+Files in the `deploy/` folder:
+
+| File | Purpose |
+|---|---|
+| `docker-compose.yml` | The three services below, with health checks, memory limits and rotating logs |
+| `.env.example` | Variables template. Copy it to `.env` and fill it in (`.env` never goes to git) |
+| `rabbitmq.conf` | RabbitMQ memory and disk limits |
+
+| Service | Image | Port | Note |
+|---|---|---|---|
+| `inova-conecta` | built from the code (`Dockerfile`) | `8095` (API, panel and MCP) | Starts only after the database and RabbitMQ are healthy |
+| `postgres` | `postgres:19.0-alpine3.25` | none published | Only the service talks to it, over the internal network |
+| `rabbitmq` | `rabbitmq:4.4.1-management-alpine` | `5672` (queues) and `15672` (management) | Only on this machine by default. See [Firewall](#firewall) |
+
+Every image has an **exact version**: updating is a decision, never a surprise on a restart.
+
+## Install
+
+Requirements: Docker 24+ with the `docker compose` plugin.
+
+```bash
+git clone <repository> /opt/inova-conecta-go-src
+cd /opt/inova-conecta-go-src/deploy
+cp .env.example .env
+```
+
+Fill in `.env`. Generate each key like this (a different one for each field):
+
+```bash
+openssl rand -base64 32
+```
+
+| Field | Note |
+|---|---|
+| `GLOBAL_API_KEY` | Full access to the API. It is the key your system uses |
+| `TOKEN_ENCRYPTION_KEY` | Encrypts each connection key in the database. **Do not change it after use** |
+| `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD` | Internal passwords |
+| `METRICS_KEY` | Optional: opens only `/metrics`, for Prometheus |
+| `CONECTA_PORT` | API port on the server. If another API of this kind runs on the same machine, use another port |
+| `DATA_DIR` | Where the database and RabbitMQ data live (default `/opt/inova-conecta-go`) |
+
+Start:
+
+```bash
+docker compose up -d --build
+docker compose ps          # all three must become "healthy"
+curl http://localhost:8095/health
+# {"database":"ok","status":"ok","version":"..."}
+```
+
+RabbitMQ's first start takes about 40 s; the service waits for it. The database tables are
+created automatically. The panel is at `http://<server>:8095/painel/` (sign in with the URL
+and the `GLOBAL_API_KEY`).
+
+For HTTPS, put a proxy in front (nginx, Caddy, HAProxy) pointing to the service port.
+
+## Firewall
+
+| Port | Who needs it | Recommendation |
+|---|---|---|
+| `8095` (or `CONECTA_PORT`) | the system that uses the API; you, for the panel | Allow only that system's IPs (or only through the HTTPS proxy) |
+| `5672` (RabbitMQ) | whoever consumes the queues | If it is another machine: `RABBITMQ_BIND=0.0.0.0` and allow **only its IP** |
+| `15672` (RabbitMQ management) | whoever lists/purges queues through the management API | Same care as `5672`. Never open to the internet |
+| `5432` (Postgres) | nobody from outside | Not published |
+
+UFW example, allowing RabbitMQ only for the server that consumes the events:
+
+```bash
+ufw allow from <consumer-IP> to any port 5672 proto tcp
+ufw allow from <consumer-IP> to any port 15672 proto tcp
+```
+
+> Docker publishes ports outside the usual UFW rules. That is why the Compose default is
+> `127.0.0.1`: only open it to `0.0.0.0` together with the firewall rule (or with your
+> VPS provider's firewall).
+
+## Update the version
+
+```bash
+cd /opt/inova-conecta-go-src
+git pull
+cd deploy
+# in .env: VERSION=<new version>
+docker compose up -d --build inova-conecta
+```
+
+Only the service is recreated; the database and RabbitMQ keep running. When stopping, the
+service closes the API and shuts down the connections **without logging out of the
+device** (takes 1 to 2 s). On start, all of them come back on their own, without QR.
+Events that arrive in the meantime stay on the phone and are delivered when the
+connection comes back.
+
+To roll back: `VERSION=<previous version>` and the same command. Database changes are
+always additive, so the previous version keeps working.
+
+## Backup and restore
+
+What matters is in Postgres: connections, session keys and the event outbox. **Losing the
+database = pairing every number again.**
+
+```bash
+# backup (compressed, with the date in the name)
+docker exec inova_conecta_postgres pg_dump -U conecta -d conecta -Fc > conecta-$(date +%F).dump
+
+# restore (service stopped)
+docker compose stop inova-conecta
+docker exec -i inova_conecta_postgres pg_restore -U conecta -d conecta --clean --if-exists < conecta-YYYY-MM-DD.dump
+docker compose start inova-conecta
+```
+
+Keep the backups off the VPS. The `TOKEN_ENCRYPTION_KEY` must be the same as the backup's
+(without it, the connection keys are unreadable): keep it with them, in a password vault.
+
+RabbitMQ needs no backup: what is in it was already delivered by the service, and what did
+not reach RabbitMQ waits in the Postgres outbox.
+
+## Metrics
+
+`GET /metrics` answers in the Prometheus text format. It opens with the `GLOBAL_API_KEY`
+or with the `METRICS_KEY` (which opens nothing else).
+
+| Metric | Type | What it shows |
+|---|---|---|
+| `inova_conecta_info{version,go}` | gauge | Service and Go version |
+| `inova_conecta_uptime_seconds` | gauge | Uptime |
+| `inova_conecta_instances_total` | gauge | Registered connections |
+| `inova_conecta_instances_online` | gauge | Connections online now |
+| `inova_conecta_instances{status}` | gauge | Connections by stored status |
+| `inova_conecta_rabbitmq_connected` | gauge | `1` = connected to RabbitMQ (checked every 30 s) |
+| `inova_conecta_outbox_pending{target}` | gauge | Events waiting for the destination to come back |
+| `inova_conecta_events_total{event}` | counter | Published events, by type |
+| `inova_conecta_deliveries_total{target,result}` | counter | Deliveries to RabbitMQ/webhook (`ok`/`error`) |
+| `inova_conecta_deliveries_dropped_total{target}` | counter | Events dropped for being too old |
+| `inova_conecta_messages_sent_total{result}` | counter | Messages sent through the API |
+| `inova_conecta_status_changes_total{status}` | counter | Status changes (`reconnecting` = drops) |
+| `inova_conecta_queues_deleted_total` | counter | RabbitMQ queues deleted along with deleted connections |
+| `inova_conecta_memory_heap_bytes`, `_memory_sys_bytes`, `_goroutines` | gauge | Go memory and work |
+| `inova_conecta_queue_max_length` | gauge | Message limit per RabbitMQ queue (only with a limit set) |
+| `inova_conecta_queues_at_limit` | gauge | Queues at the limit, dropping the oldest messages |
+| `inova_conecta_panics_total{task}` | counter | Unexpected errors contained within a task (the connection stays online) |
+| `inova_conecta_history_messages_total` | counter | Old messages sent by the chat history import |
+
+Counters reset when the service restarts (Prometheus handles that on its own).
+
+Prometheus scrape:
+
+```yaml
+scrape_configs:
+  - job_name: inova-conecta
+    scrape_interval: 30s
+    authorization:
+      credentials: <METRICS_KEY>
+    static_configs:
+      - targets: ["<server>:8095"]
+```
+
+Useful alerts:
+
+| Alert | Rule |
+|---|---|
+| RabbitMQ down | `inova_conecta_rabbitmq_connected == 0` for 2 min |
+| Stuck events | `sum(inova_conecta_outbox_pending) > 0` for 5 min |
+| Connections dropping | `increase(inova_conecta_status_changes_total{status="reconnecting"}[15m]) > 10` |
+| Sending failing | `increase(inova_conecta_messages_sent_total{result="error"}[10m]) > 20` |
+| Service down | `up{job="inova-conecta"} == 0` for 1 min |
+| Queue dropping | `inova_conecta_queues_at_limit > 0` for 5 min (consumer stopped or slow) |
+| Unexpected error | `increase(inova_conecta_panics_total[15m]) > 0` |
+
+Without Prometheus, the same diagnosis is in the panel (Home, Logs and each connection's
+Diagnostics) and in `GET /server/status`.
+
+## Logs
+
+```bash
+docker logs -f inova_conecta_go             # follow
+docker logs --since 1h inova_conecta_go     # last hour
+```
+
+- **Light by default:** `LOG_LEVEL=info` records what changes (connection dropped/came
+  back, delivery failed, settings changed). Messages never appear in the log.
+- **No secrets:** keys, passwords and tokens are masked before writing.
+- **`LOG_FORMAT=json`** to send logs to a collector (Loki, etc.).
+- **Rotation:** each container keeps up to 6 files of 50 MB (`json-file`).
+- **To investigate a problem:** `LOG_LEVEL=debug` for a short time. The connection library
+  has its own level (`LIB_LOG_LEVEL`), very verbose in `debug`.
+- The last 2,000 records also stay in memory: the panel's **Logs** tab and `GET /logs`
+  (filter by connection, level and text).
+
+## Memory and CPU
+
+| Service | Default limit | In use (idle, no connections) |
+|---|---|---|
+| `inova-conecta` | 2 GB (`CONECTA_MEMORY`) | ~10 MB |
+| `postgres` | 1 GB (`POSTGRES_MEMORY`) | ~50 MB |
+| `rabbitmq` | 1 GB (`RABBITMQ_MEMORY`) | ~110 MB |
+
+- Each online connection uses a few MB. Large media (up to `MEDIA_MAX_MB`) passes through
+  memory while sending.
+- `GOMEMLIMIT` (`CONECTA_GOMEMLIMIT`, default `1800MiB`) makes Go release memory before
+  reaching the container limit. Keep it about 10% below `CONECTA_MEMORY`.
+- RabbitMQ stops accepting messages when it uses 60% of its limit or has less than 2 GB of
+  free disk (`rabbitmq.conf`). In that case, events wait in the service outbox, with no loss.
+
+## Switching from Evolution Go
+
+Inova Conecta Go answers on the same routes and publishes the same events as Evolution Go.
+For the consuming system, switching means changing **address, global key and RabbitMQ**.
+
+**Queue names:** the default is `descriptive` (`<company>.<connection>.<id>.<event>`). If
+the consumer only reads the Evolution Go format (`<id>.<event>`), use
+`QUEUE_NAMING=classic`.
+
+### Before you start
+
+- **Sessions do not move from one service to the other.** Each number pairs again (QR or
+  code) on Inova Conecta Go.
+- **Both can stay linked to the same number.** Each one shows up as a device under "Linked
+  devices" (the phone accepts up to 4). If Evolution Go is only **stopped** (not logged
+  out of the device), you can go back to it without a new QR, as long as it is within a
+  few days.
+- **If the consuming system accepts only one server** (one address and one RabbitMQ for
+  everything), all connections switch at once. To switch one by one, the consumer must
+  accept one server per connection.
+
+### Steps
+
+1. **Run in parallel.** Inova Conecta Go on another port (or another VPS), with its own
+   RabbitMQ. Evolution Go keeps serving.
+2. **Test without customers.** A test installation of the consuming system pointed at
+   Inova Conecta Go, with a test number: receive and send text, media, buttons;
+   disconnect and reconnect; restart the container.
+3. **Watch for 1 or 2 days** in the panel and on `/metrics`: drops, stuck events, sending
+   errors.
+4. **Switch window** (low-traffic hours, customers warned):
+   1. in the consuming system, change address, global key and RabbitMQ to Inova Conecta Go's;
+   2. create the connections and pair each number;
+   3. check that messages arrive on each one;
+   4. **stop** the Evolution Go container (`docker stop`), **without** disconnecting the numbers.
+5. **Roll back if needed:** start Evolution Go and restore the old settings in the
+   consuming system. Its sessions are still valid.
+6. **After 1 to 2 weeks without problems:** remove Evolution Go from the phone ("Linked
+   devices") and shut it down for good.
