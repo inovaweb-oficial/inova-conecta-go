@@ -3,6 +3,8 @@
 Este guia sobe o serviço numa VPS com Docker, mostra como acompanhar se está tudo
 bem e como trocar a Evolution Go pelo Inova Conecta Go.
 
+> **Instalando pela primeira vez?** Comece pelo [tutorial passo a passo](docker.md).
+
 ## Sumário
 
 1. [O que sobe](#o-que-sobe)

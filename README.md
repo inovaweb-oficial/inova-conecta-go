@@ -11,6 +11,7 @@
 [![Documentação](https://img.shields.io/badge/documentação-api.md-14b8a6?style=for-the-badge)](docs/api.md)
 [![Comunidade](https://img.shields.io/badge/comunidade-participe-0ea5a4?style=for-the-badge)](https://github.com/inovaweb-oficial/inova-conecta-go/issues)
 
+**[Instalação com Docker](docs/docker.md)** ·
 **[Documentação](docs/api.md)** ·
 **[Comunidade](https://github.com/inovaweb-oficial/inova-conecta-go/issues)** ·
 **[Suporte](mailto:suporte@inovaweb.com.br)**
@@ -74,6 +75,8 @@ Partimos de problemas reais e recorrentes de APIs do mesmo tipo. Por isso o serv
 - protege cada tarefa para que um erro inesperado não derrube as outras conexões.
 
 ## Começo rápido
+
+> **Primeira vez?** Siga o **[tutorial passo a passo de instalação com Docker](docs/docker.md)**: instalar o Docker na VPS, baixar o código, gerar as chaves, subir, conferir, abrir o painel, HTTPS, firewall, atualizar e backup.
 
 Requisitos: **Docker 24+** com o plugin `docker compose`.
 

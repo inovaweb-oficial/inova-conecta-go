@@ -33,10 +33,13 @@ services:
       - conecta_net
     # Sem porta publicada: só o serviço fala com o banco, pela rede interna.
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
+      # Primeira subida: o banco é criado do zero (em disco lento passa de 50 s).
+      # Falhas nesse período não contam.
+      start_period: 60s
     deploy:
       resources:
         limits:
