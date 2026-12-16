@@ -217,8 +217,9 @@ Gostou do projeto? Deixe uma ⭐ para ajudar mais gente a encontrar.
 
 ## Apoie o projeto
 
-O Inova Conecta Go é gratuito e de código aberto. Se ele economiza seu tempo ou seu
-dinheiro, considere apoiar o desenvolvimento: o patrocínio paga as horas dedicadas a
+O Inova Conecta Go é gratuito e de código aberto, criado e mantido por
+**[Luiz Henrique (@ddgrique)](https://github.com/ddgrique)**. Se ele economiza seu tempo ou
+seu dinheiro, considere apoiar o desenvolvimento: o patrocínio paga as horas dedicadas a
 novos recursos, correções, documentação e a acompanhar as mudanças do protocolo de mensagens.
 
 <a href="https://github.com/sponsors/ddgrique"><img src="https://img.shields.io/badge/Patrocinar%20no%20GitHub-%E2%9D%A4-db61a2?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Patrocinar no GitHub"></a>

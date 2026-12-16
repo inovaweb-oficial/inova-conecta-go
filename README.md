@@ -217,8 +217,9 @@ Like the project? Leave a ⭐ to help more people find it.
 
 ## Sponsor the project
 
-Inova Conecta Go is free and open source. If it saves you time or money, consider
-supporting its development: sponsorships pay for the hours spent on new features,
+Inova Conecta Go is free and open source, created and maintained by
+**[Luiz Henrique (@ddgrique)](https://github.com/ddgrique)**. If it saves you time or money,
+consider supporting its development: sponsorships pay for the hours spent on new features,
 fixes, documentation and keeping up with changes in the messaging protocol.
 
 <a href="https://github.com/sponsors/ddgrique"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-%E2%9D%A4-db61a2?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor on GitHub"></a>
