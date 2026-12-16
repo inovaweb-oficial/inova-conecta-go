@@ -12,11 +12,13 @@
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docs/docker.md)
 [![Documentation](https://img.shields.io/badge/docs-api.md-14b8a6?style=for-the-badge)](docs/api.md)
 [![Community](https://img.shields.io/badge/community-join-0ea5a4?style=for-the-badge)](https://github.com/inovaweb-oficial/inova-conecta-go/issues)
+[![Sponsor](https://img.shields.io/badge/sponsor-%E2%9D%A4-db61a2?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ddgrique)
 
 **[Docker installation](docs/docker.md)** ·
 **[Documentation](docs/api.md)** ·
 **[Community](https://github.com/inovaweb-oficial/inova-conecta-go/issues)** ·
-**[Support](mailto:suporte@inovaweb.com.br)**
+**[Support](mailto:suporte@inovaweb.com.br)** ·
+**[Sponsor ❤️](https://github.com/sponsors/ddgrique)**
 
 </div>
 
@@ -212,6 +214,17 @@ All contributions are made under the project's GPL-3.0 license.
 [![Star history](https://api.star-history.com/svg?repos=inovaweb-oficial/inova-conecta-go&type=Date)](https://star-history.com/#inovaweb-oficial/inova-conecta-go&Date)
 
 Like the project? Leave a ⭐ to help more people find it.
+
+## Sponsor the project
+
+Inova Conecta Go is free and open source. If it saves you time or money, consider
+supporting its development: sponsorships pay for the hours spent on new features,
+fixes, documentation and keeping up with changes in the messaging protocol.
+
+<a href="https://github.com/sponsors/ddgrique"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-%E2%9D%A4-db61a2?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor on GitHub"></a>
+
+Monthly or one-time, any amount helps. Companies that rely on the project in production
+are especially welcome to sponsor.
 
 ## Acknowledgements
 

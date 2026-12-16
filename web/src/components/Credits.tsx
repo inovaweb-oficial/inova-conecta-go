@@ -12,7 +12,8 @@ export function Credits({ className, compact }: { className?: string; compact?: 
       {compact ? " · " : <br />}
       <span>© {YEAR} InovaWeb · Desenvolvido por{" "}
         <a href="https://github.com/inovaweb-oficial" target="_blank" rel="noreferrer" className="font-semibold hover:text-foreground">InovaWeb</a>
-        {" "}· Licença GPL-3.0
+        {" "}· Licença GPL-3.0 ·{" "}
+        <a href="https://github.com/sponsors/ddgrique" target="_blank" rel="noreferrer" className="font-semibold text-pink-500 hover:text-pink-400">♥ Apoie o projeto</a>
       </span>
     </div>
   );

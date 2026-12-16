@@ -12,7 +12,8 @@ problems and try every API route. The panel itself is in Portuguese (Brazil).
 Top navigation: **Home**, **Connections**, **Server**, **Logs**, **Explore API** and
 **Reference**, plus an **account menu** (server, light/dark/system theme, sign out).
 Every screen has the credits footer: "Inova Conecta Go · © 2026 InovaWeb · Desenvolvido
-por InovaWeb · Licença GPL-3.0" (see [NOTICE](../NOTICE)).
+por InovaWeb · Licença GPL-3.0" (see [NOTICE](../NOTICE)), followed by a **♥ Apoie o projeto**
+("Support the project") link to the GitHub Sponsors page.
 
 ### Sign in
 - **API URL** and **API Key** (`GLOBAL_API_KEY`) fields.

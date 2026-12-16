@@ -12,11 +12,13 @@
 [![Docker](https://img.shields.io/badge/Docker-pronto-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docs/pt-BR/producao.md)
 [![Documentação](https://img.shields.io/badge/documentação-api.md-14b8a6?style=for-the-badge)](docs/pt-BR/api.md)
 [![Comunidade](https://img.shields.io/badge/comunidade-participe-0ea5a4?style=for-the-badge)](https://github.com/inovaweb-oficial/inova-conecta-go/issues)
+[![Apoie](https://img.shields.io/badge/sponsor-%E2%9D%A4-db61a2?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ddgrique)
 
 **[Instalação com Docker](docs/pt-BR/docker.md)** ·
 **[Documentação](docs/pt-BR/api.md)** ·
 **[Comunidade](https://github.com/inovaweb-oficial/inova-conecta-go/issues)** ·
-**[Suporte](mailto:suporte@inovaweb.com.br)**
+**[Suporte](mailto:suporte@inovaweb.com.br)** ·
+**[Apoie ❤️](https://github.com/sponsors/ddgrique)**
 
 </div>
 
@@ -212,6 +214,17 @@ Toda contribuição é feita sob a licença GPL-3.0 do projeto.
 [![Histórico de estrelas](https://api.star-history.com/svg?repos=inovaweb-oficial/inova-conecta-go&type=Date)](https://star-history.com/#inovaweb-oficial/inova-conecta-go&Date)
 
 Gostou do projeto? Deixe uma ⭐ para ajudar mais gente a encontrar.
+
+## Apoie o projeto
+
+O Inova Conecta Go é gratuito e de código aberto. Se ele economiza seu tempo ou seu
+dinheiro, considere apoiar o desenvolvimento: o patrocínio paga as horas dedicadas a
+novos recursos, correções, documentação e a acompanhar as mudanças do protocolo de mensagens.
+
+<a href="https://github.com/sponsors/ddgrique"><img src="https://img.shields.io/badge/Patrocinar%20no%20GitHub-%E2%9D%A4-db61a2?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Patrocinar no GitHub"></a>
+
+Mensal ou uma vez só, qualquer valor ajuda. Empresas que usam o projeto em produção
+são especialmente bem-vindas como patrocinadoras.
 
 ## Agradecimentos
 
