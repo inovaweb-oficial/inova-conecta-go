@@ -3,6 +3,7 @@ import { Loader2, PlugZap, QrCode, RefreshCw, Smartphone } from "lucide-react";
 import { api, blobURL, numberOf, type Instance } from "@/lib/api";
 import { Button, Field, Input, Modal, Tabs, useToast } from "@/components/ui";
 import { ShineBorder } from "@/components/magicui/shine-border";
+import { tr } from "@/lib/i18n";
 
 type Mode = "qr" | "code";
 
@@ -15,7 +16,7 @@ export default function ConnectDialog({ inst, onClose }: { inst: Instance; onClo
     const t = setInterval(async () => {
       const cur = await api.get(inst.id).catch(() => null);
       if (cur?.loggedIn) {
-        toast(`"${cur.name}" conectada${numberOf(cur) ? ` (+${numberOf(cur)})` : ""}.`);
+        toast(tr(`"${cur.name}" conectada${numberOf(cur) ? ` (+${numberOf(cur)})` : ""}.`, `"${cur.name}" connected${numberOf(cur) ? ` (+${numberOf(cur)})` : ""}.`));
         onClose();
       }
     }, 2000);
@@ -23,11 +24,11 @@ export default function ConnectDialog({ inst, onClose }: { inst: Instance; onClo
   }, [inst.id, onClose, toast]);
 
   return (
-    <Modal open onClose={onClose} title={`Conectar ${inst.name}`} icon={<PlugZap className="size-5 text-primary" />}>
+    <Modal open onClose={onClose} title={tr(`Conectar ${inst.name}`, `Connect ${inst.name}`)} icon={<PlugZap className="size-5 text-primary" />}>
       <div className="space-y-4">
         <Tabs value={mode} onChange={setMode} items={[
           { value: "qr", label: "QR code", icon: <QrCode className="size-4" /> },
-          { value: "code", label: "Código de pareamento", icon: <Smartphone className="size-4" /> },
+          { value: "code", label: tr("Código de pareamento", "Pairing code"), icon: <Smartphone className="size-4" /> },
         ]} />
         {mode === "qr" ? <QRPane inst={inst} /> : <CodePane inst={inst} />}
       </div>
@@ -77,17 +78,17 @@ export function QRPane({ inst }: { inst: Instance }) {
         <div className="relative grid size-72 place-items-center overflow-hidden rounded-3xl bg-white p-3">
           <ShineBorder shineColor={["#8b5cf6", "#3b82f6", "#10b981"]} borderWidth={2} duration={10} />
           {img && !expired ? <img src={img} alt="QR code" className="size-full" /> :
-            expired ? <p className="px-6 text-center text-sm font-semibold text-neutral-700">O QR code expirou sem leitura.</p> :
+            expired ? <p className="px-6 text-center text-sm font-semibold text-neutral-700">{tr("O QR code expirou sem leitura.", "The QR code expired without being scanned.")}</p> :
             <Loader2 className="size-8 animate-spin text-violet-500" />}
         </div>
-        {count && !expired && <p className="text-sm font-bold">QR {count.count} de {count.max}</p>}
-        {expired && <Button variant="primary" onClick={() => setRound((r) => r + 1)}><RefreshCw className="size-4" />Gerar novo QR</Button>}
+        {count && !expired && <p className="text-sm font-bold">{tr(`QR ${count.count} de ${count.max}`, `QR ${count.count} of ${count.max}`)}</p>}
+        {expired && <Button variant="primary" onClick={() => setRound((r) => r + 1)}><RefreshCw className="size-4" />{tr("Gerar novo QR", "Generate new QR")}</Button>}
       </div>
       {error && <p role="alert" className="rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
       <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-        <li>Abra o WhatsApp no celular.</li>
-        <li>Vá em <b>Aparelhos conectados</b> e toque em <b>Conectar um aparelho</b>.</li>
-        <li>Aponte a câmera para o QR code. Quando conectar, esta tela volta sozinha para a visão geral.</li>
+        <li>{tr("Abra o WhatsApp no celular.", "Open the messaging app on the phone.")}</li>
+        <li>{tr(<>Vá em <b>Aparelhos conectados</b> e toque em <b>Conectar um aparelho</b>.</>, <>Go to <b>Linked devices</b> and tap <b>Link a device</b>.</>)}</li>
+        <li>{tr("Aponte a câmera para o QR code. Quando conectar, esta tela volta sozinha para a visão geral.", "Point the camera at the QR code. Once connected, this screen goes back to the overview on its own.")}</li>
       </ol>
     </div>
   );
@@ -112,10 +113,10 @@ export function CodePane({ inst }: { inst: Instance }) {
   };
   return (
     <form onSubmit={submit} className="space-y-4">
-      <Field label="Número da conta" hint="Com DDI e DDD, só números. Ex.: 5511999998888">
+      <Field label={tr("Número da conta", "Account number")} hint={tr("Com DDI e DDD, só números. Ex.: 5511999998888", "With country and area code, digits only. E.g.: 5511999998888")}>
         <Input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="5511999998888" />
       </Field>
-      <div className="flex justify-end"><Button type="submit" variant="primary" loading={busy}>Gerar código</Button></div>
+      <div className="flex justify-end"><Button type="submit" variant="primary" loading={busy}>{tr("Gerar código", "Generate code")}</Button></div>
       {code && (
         <div className="space-y-3">
           <div className="relative overflow-hidden rounded-2xl bg-primary/10 py-5 text-center font-mono text-3xl font-extrabold tracking-[0.3em]">
@@ -123,9 +124,9 @@ export function CodePane({ inst }: { inst: Instance }) {
             {code}
           </div>
           <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-            <li>No celular: <b>Aparelhos conectados</b> &gt; <b>Conectar um aparelho</b>.</li>
-            <li>Toque em <b>Conectar com número de telefone</b>.</li>
-            <li>Digite o código acima.</li>
+            <li>{tr(<>No celular: <b>Aparelhos conectados</b> &gt; <b>Conectar um aparelho</b>.</>, <>On the phone: <b>Linked devices</b> &gt; <b>Link a device</b>.</>)}</li>
+            <li>{tr(<>Toque em <b>Conectar com número de telefone</b>.</>, <>Tap <b>Link with phone number instead</b>.</>)}</li>
+            <li>{tr("Digite o código acima.", "Type the code above.")}</li>
           </ol>
         </div>
       )}

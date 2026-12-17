@@ -1,0 +1,4809 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Inova Conecta Go",
+    "version": "1.0.0",
+    "description": "API de conexões de mensagens (aparelho conectado). Duas APIs no mesmo servidor: a própria (/instances) e a compatível com o formato da Evolution Go (/instance, /send, /message, /user). Chave no cabeçalho apikey: a global abre tudo (menos o MCP, que usa a chave do MCP), a da conexão só ela. Chaves erradas demais bloqueiam o IP por um tempo (429 com Retry-After). Erro interno inesperado responde 500 com mensagem genérica; falha de envio de mensagem (rotas /send, reagir, apagar, editar) responde 500 com o texto real do erro. Guia completo: docs/pt-BR/api.md; segurança: docs/pt-BR/seguranca.md.",
+    "license": {
+      "name": "GPL-3.0-only",
+      "url": "https://www.gnu.org/licenses/gpl-3.0.html"
+    }
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Este servidor"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "chaveGlobal": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "apikey",
+        "description": "GLOBAL_API_KEY do servidor (acesso total)."
+      },
+      "chaveConexao": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "apikey",
+        "description": "Chave de uma conexão (acesso só a ela)."
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Sistema"
+    },
+    {
+      "name": "Conexões",
+      "description": "API própria: criar, conectar e configurar conexões."
+    },
+    {
+      "name": "Diagnóstico",
+      "description": "Logs, histórico, fila de saída, status do servidor e testes."
+    },
+    {
+      "name": "Instância (formato Evolution Go)",
+      "description": "Mesmos caminhos e respostas da Evolution Go."
+    },
+    {
+      "name": "Envio",
+      "description": "Rotas /send no formato da Evolution Go (chave da conexão)."
+    },
+    {
+      "name": "Mensagens"
+    },
+    {
+      "name": "Usuário"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Sistema"
+        ],
+        "summary": "Saúde, versão e banco",
+        "description": "200 quando o serviço e o banco respondem; 503 se o banco não responder em 2 s (healthcheck do Docker). panel = arquivo principal do painel embutido: o painel aberto compara com o seu e, se mudou, se atualiza sozinho (versão nova sem Shift+F5).",
+        "x-auth": "nenhuma",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "ok",
+                  "version": "1.0.0",
+                  "database": "ok",
+                  "panel": "index-AbC123.js"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "tags": [
+          "Sistema"
+        ],
+        "summary": "Métricas (Prometheus)",
+        "description": "Texto no formato do Prometheus: conexões por status e no ar, RabbitMQ, eventos parados, eventos publicados, entregas, mensagens enviadas, quedas, memória. Aceita também a METRICS_KEY (só abre esta rota).",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso"
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances": {
+      "post": {
+        "tags": [
+          "Conexões"
+        ],
+        "summary": "Criar conexão",
+        "description": "Cria uma conexão. `token` vazio gera uma chave. A chave só aparece nesta resposta (e em GET /instances/{id}/token).",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "instance": {
+                    "id": "9ce35207-...",
+                    "name": "comercial",
+                    "status": "created"
+                  },
+                  "token": "<chave da conexão>"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "name": "comercial",
+                "tenant": "Minha Empresa",
+                "token": "",
+                "webhookUrl": "https://meu-sistema.exemplo/webhook",
+                "events": [
+                  "MESSAGE",
+                  "CONNECTION"
+                ],
+                "rabbitmq": true,
+                "proxy": {
+                  "protocol": "http",
+                  "host": "",
+                  "port": "",
+                  "username": "",
+                  "password": ""
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Conexões"
+        ],
+        "summary": "Listar conexões",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": [
+                  {
+                    "id": "9ce35207-...",
+                    "name": "comercial",
+                    "status": "connected",
+                    "connected": true,
+                    "loggedIn": true
+                  }
+                ]
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}": {
+      "get": {
+        "tags": [
+          "Conexões"
+        ],
+        "summary": "Dados de uma conexão",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id": "9ce35207-...",
+                  "name": "comercial",
+                  "tenant": "Minha Empresa",
+                  "jid": "5511999998888:51@s.whatsapp.net",
+                  "status": "connected",
+                  "connected": true,
+                  "loggedIn": true,
+                  "profileName": "Nome do perfil",
+                  "settings": {
+                    "webhookUrl": "",
+                    "events": [
+                      "MESSAGE"
+                    ],
+                    "rabbitmq": true
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Conexões"
+        ],
+        "summary": "Apagar conexão",
+        "description": "Sai do aparelho, apaga a sessão, a chave, os eventos parados e as filas da conexão no RabbitMQ (se o RabbitMQ estiver fora, apaga depois, sozinho).",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Sem conteúdo"
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/settings": {
+      "put": {
+        "tags": [
+          "Conexões"
+        ],
+        "summary": "Trocar configurações",
+        "description": "Substitui empresa, webhook, eventos, RabbitMQ e opções. Vale na hora. Mudança de fato avisa o webhook (evento InstanceUpdated). Com a proteção de endereços internos ligada, webhook em endereço interno só funciona se a rede estiver liberada (aba Segurança).",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso"
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "tenant": "Minha Empresa",
+                "webhookUrl": "https://meu-sistema.exemplo/webhook",
+                "events": [
+                  "MESSAGE",
+                  "READ_RECEIPT",
+                  "CONNECTION"
+                ],
+                "rabbitmq": true,
+                "alwaysOnline": false,
+                "rejectCall": true,
+                "msgRejectCall": "Não atendemos ligações.",
+                "readMessages": false,
+                "ignoreGroups": false,
+                "ignoreStatus": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/proxy": {
+      "put": {
+        "tags": [
+          "Conexões"
+        ],
+        "summary": "Gravar ou remover proxy",
+        "description": "host vazio remove. password vazio com o mesmo username mantém a senha guardada. Vale na próxima conexão. Mudança de fato avisa o webhook (evento InstanceUpdated).",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso"
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "protocol": "socks5",
+                "host": "proxy.exemplo.com",
+                "port": "1080",
+                "username": "ana",
+                "password": "senha"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/token": {
+      "get": {
+        "tags": [
+          "Conexões"
+        ],
+        "summary": "Ver a chave da conexão",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "token": "<chave>"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Conexões"
+        ],
+        "summary": "Gerar nova chave",
+        "description": "A chave antiga deixa de valer na hora. O webhook recebe InstanceUpdated assinado com a chave antiga e a nova em data.token.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "token": "<nova chave>"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/connect": {
+      "post": {
+        "tags": [
+          "Conexões"
+        ],
+        "summary": "Conectar (QR ou código)",
+        "description": "Sem corpo: gera QR (veja /qr). Com phone: devolve pairingCode.",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "instance": {
+                    "id": "9ce35207-...",
+                    "status": "qr"
+                  },
+                  "pairingCode": ""
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "phone": ""
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/qr": {
+      "get": {
+        "tags": [
+          "Conexões"
+        ],
+        "summary": "QR code atual (texto)",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "code": "2@...",
+                  "count": 1,
+                  "maxCount": 4
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/qr.png": {
+      "get": {
+        "tags": [
+          "Conexões"
+        ],
+        "summary": "QR code atual (imagem PNG)",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Imagem PNG",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/disconnect": {
+      "post": {
+        "tags": [
+          "Conexões"
+        ],
+        "summary": "Desconectar (mantém a sessão)",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Sem conteúdo"
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/logout": {
+      "post": {
+        "tags": [
+          "Conexões"
+        ],
+        "summary": "Sair do aparelho (apaga a sessão)",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Sem conteúdo"
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/send/text": {
+      "post": {
+        "tags": [
+          "Conexões"
+        ],
+        "summary": "Enviar texto",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id": "3EB0...",
+                  "timestamp": "2026-12-14T09:10:00-03:00"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "to": "5511999998888",
+                "text": "Olá!"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/status": {
+      "get": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Status do servidor",
+        "description": "Versão, tempo no ar, memória, conexões por status, RabbitMQ, eventos parados, limite das filas (queueLimit: limite, se a política está gravada e as filas que chegaram ao limite e estão descartando as mais antigas) e configurações.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "version": "1.0.0",
+                  "uptime": "3h12m",
+                  "instances": {
+                    "total": 3,
+                    "online": 2,
+                    "connected": 2,
+                    "disconnected": 1
+                  },
+                  "rabbitmq": {
+                    "configured": true,
+                    "connected": true
+                  },
+                  "outboxPending": 0,
+                  "queueLimit": {
+                    "limit": 15000,
+                    "applied": true,
+                    "atLimit": [
+                      {
+                        "name": "empresa.comercial.9ce35207.message",
+                        "messages": 15000
+                      }
+                    ],
+                    "checkedAt": "2026-12-15T13:40:00-03:00"
+                  },
+                  "settings": {
+                    "ffmpeg": "/usr/bin/ffmpeg",
+                    "queueNaming": "descriptive",
+                    "qrMaxCodes": 4,
+                    "panel": true,
+                    "mcp": true,
+                    "mcpReadOnly": false
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/events": {
+      "get": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Eventos em tempo real (SSE)",
+        "description": "Canal aberto (text/event-stream) que o painel usa para se atualizar sozinho. Ao abrir manda event: ready; a cada mudança numa conexão (criada, apagada, status, configuração, proxy, chave), vinda do painel, da API, do MCP ou da própria conexão, manda event: instance com {kind, id}; se avisos se perderam, event: resync (recarregue tudo); e um comentário : ping a cada 25 s. Use fetch com a chave no cabeçalho apikey (o EventSource do navegador não manda cabeçalhos).",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": "event: instance\ndata: {\"kind\":\"instance\",\"id\":\"9ce35207-...\"}"
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/resources": {
+      "get": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "CPU, memória e disco",
+        "description": "Uso de CPU e memória do serviço (process), do contêiner com os limites do Docker (container, cgroup v2), da máquina (host) e espaço em disco (disk). A CPU é medida numa janela de 0,5 s. Fora do Linux só vêm os números do processo (note explica).",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "at": "2026-12-15T14:00:00-03:00",
+                  "os": "linux",
+                  "cpus": 4,
+                  "process": {
+                    "cpuPercent": 3.2,
+                    "rssMB": 84.1,
+                    "heapMB": 31.5,
+                    "sysMB": 70.2,
+                    "goroutines": 210
+                  },
+                  "container": {
+                    "memoryUsedMB": 120.5,
+                    "memoryLimitMB": 2048,
+                    "memoryPercent": 5.9,
+                    "cpuLimit": 0
+                  },
+                  "host": {
+                    "cpuPercent": 12.4,
+                    "memoryTotalMB": 7962,
+                    "memoryUsedMB": 3120,
+                    "memoryPercent": 39.2,
+                    "load1": 0.42
+                  },
+                  "disk": {
+                    "path": "/",
+                    "totalGB": 79.2,
+                    "freeGB": 51.3,
+                    "usedPercent": 35.2
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/queues": {
+      "get": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Filas do RabbitMQ",
+        "description": "Todas as filas do RabbitMQ, as maiores primeiro: mensagens (total, prontas, sem confirmação), consumidores e estado; mais o total de mensagens, quantas filas estão sem consumidor e o limite por fila. Fila com mensagens acumulando e consumers 0 = ninguém lendo.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "queues": [
+                    {
+                      "name": "empresa.comercial.9ce35207.message",
+                      "messages": 1200,
+                      "ready": 1200,
+                      "unacked": 0,
+                      "consumers": 0,
+                      "state": "running"
+                    }
+                  ],
+                  "total": 12,
+                  "messages": 1200,
+                  "withoutConsumer": 1,
+                  "limit": 15000
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/queues/{name}/messages": {
+      "delete": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Esvaziar uma fila do RabbitMQ",
+        "description": "Apaga as mensagens prontas da fila (a fila continua existindo e os consumidores seguem ligados). Não dá para desfazer. 404 se a fila não existir.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Nome da fila"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "queue": "empresa.comercial.9ce35207.message",
+                  "purged": 1200
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/mcp-audit": {
+      "get": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Auditoria do MCP",
+        "description": "Tudo o que uma IA fez pelo MCP, mais recentes primeiro: ferramenta, alvo (conexão ou fila), quem chamou (chave global ou da conexão), resultado e quando. Guardado 90 dias. Query: limit (até 1000, padrão 200) e q (trecho do nome da ferramenta ou da conexão).",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "entries": [
+                    {
+                      "id": 42,
+                      "at": "2026-12-15T14:00:00-03:00",
+                      "tool": "esvaziar_fila",
+                      "instance": "empresa.comercial.9ce35207.message",
+                      "caller": "chave global",
+                      "outcome": "ok"
+                    }
+                  ],
+                  "retentionDays": 90
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/restart": {
+      "post": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Reiniciar o serviço",
+        "description": "Responde 202 e, 1 s depois, o serviço se encerra com calma (como no SIGTERM); o Docker (restart: unless-stopped) o sobe de novo e as conexões voltam sozinhas em alguns segundos. Fora do Docker o processo só se encerra.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "restarting": true,
+                  "message": "o serviço vai se encerrar em 1 s e o Docker o sobe de novo"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/settings": {
+      "get": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Configurações do servidor (MCP e limite das filas)",
+        "description": "Se o MCP está ligado, se está em modo só leitura, o limite de mensagens por fila do RabbitMQ (0 = sem limite) e a situação da chave do MCP (mcpKey, sem a chave). A escolha fica gravada no banco; MCP_ENABLED, MCP_READONLY e QUEUE_MAX_LENGTH só dão o valor inicial.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "mcpEnabled": true,
+                  "mcpReadOnly": false,
+                  "queueMaxLength": 15000,
+                  "mcpKey": {
+                    "configured": true,
+                    "createdAt": "2026-12-17T10:00:00Z",
+                    "hint": "9f3a"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Trocar o MCP e o limite das filas",
+        "description": "Muda na hora, sem reiniciar. Campos ausentes ficam como estão. Desligado, /mcp responde 503. queueMaxLength (0 a 10.000.000; 0 = sem limite) grava no RabbitMQ a política inova-conecta-limite-filas (max-length + overflow drop-head) para todas as filas: passou do limite, descarta só as mensagens mais antigas. Se o RabbitMQ não aceitar, responde 502 e nada muda.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "mcpEnabled": true,
+                  "mcpReadOnly": false,
+                  "queueMaxLength": 15000
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "mcpEnabled": true,
+                "mcpReadOnly": false,
+                "queueMaxLength": 15000
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/security": {
+      "get": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Segurança: regras e IPs bloqueados",
+        "description": "Regras do limite de tentativas (maxFailures chaves erradas em 1 minuto bloqueiam o IP por blockSeconds; 0 desliga), IPs que nunca são bloqueados, IPs bloqueados agora (motivo, desde, até), o seu IP como o servidor vê e se há TRUSTED_PROXIES.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "settings": {
+                    "maxFailures": 10,
+                    "blockSeconds": 900,
+                    "allowIPs": [
+                      "10.0.0.12"
+                    ]
+                  },
+                  "blocked": [
+                    {
+                      "ip": "203.0.113.9",
+                      "since": "2026-12-17T10:00:00Z",
+                      "until": "2026-12-17T10:15:00Z",
+                      "failures": 10,
+                      "lastPath": "GET /instances"
+                    }
+                  ],
+                  "clientIp": "198.51.100.4",
+                  "trustedProxies": false,
+                  "windowSeconds": 60,
+                  "outbound": {
+                    "enabled": true,
+                    "allowNetworks": [
+                      "10.0.0.12"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Trocar as regras de segurança",
+        "description": "Muda na hora, sem reiniciar; campos ausentes ficam como estão. maxFailures de 0 (desligado) a 1000; blockSeconds de 60 a 604800 (7 dias); allowIPs = IPs ou redes (CIDR) que nunca são bloqueados (liberar um IP bloqueado solta ele na hora). Bloqueio de endereços internos (SSRF): outboundEnabled liga/desliga (vem desligada numa instalação nova; recomendado ligar em produção) e outboundAllow = IPs ou redes internas liberadas (ex.: quem recebe o webhook).",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso"
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "maxFailures": 10,
+                "blockSeconds": 600,
+                "allowIPs": [
+                  "10.0.0.12"
+                ],
+                "outboundEnabled": true,
+                "outboundAllow": [
+                  "10.0.0.12"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/security/blocked/{ip}": {
+      "delete": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Desbloquear um IP",
+        "description": "Tira o bloqueio e as falhas contadas do IP (ex.: o próprio sistema errou a chave). unblocked=false se ele não estava bloqueado.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "ip",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "IP bloqueado"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "ip": "203.0.113.9",
+                  "unblocked": true
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/mcp-key": {
+      "get": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Chave do MCP (situação)",
+        "description": "Se há chave do MCP, desde quando e os 4 últimos caracteres (a chave em si nunca é mostrada de novo). O /mcp aceita a chave do MCP (acesso total) ou a chave de uma conexão; a chave global não vale no MCP.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "configured": true,
+                  "createdAt": "2026-12-17T10:00:00Z",
+                  "hint": "9f3a"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Gerar ou trocar a chave do MCP",
+        "description": "Gera uma chave nova (icmcp_ + 64 caracteres) e a devolve UMA vez; a anterior deixa de valer na hora. Sem reiniciar e sem afetar a API. No banco fica só o hash.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "key": "icmcp_...",
+                  "createdAt": "2026-12-17T10:00:00Z",
+                  "hint": "9f3a",
+                  "replaced": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Revogar a chave do MCP",
+        "description": "A chave do MCP para de valer na hora (use se vazou). O MCP continua aceitando chaves de conexão. Sem reiniciar e sem afetar a API.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "revoked": true
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/logs": {
+      "get": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Logs do servidor",
+        "description": "Últimos registros em memória (até 2.000), sem senhas nem chaves. Query: instance (nome ou ID), level (debug, info, warn, error), q (texto), since (30m, 2h ou data RFC3339), limit (até 1000).",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": [
+                  {
+                    "time": "2026-12-14T09:10:00-03:00",
+                    "level": "WARN",
+                    "message": "conexão caiu; a biblioteca vai reconectar",
+                    "instance": "comercial",
+                    "attrs": {
+                      "instancia": "comercial"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/outbox": {
+      "get": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Eventos parados na fila de saída",
+        "description": "O que não chegou ao webhook ou ao RabbitMQ, por conexão e destino, com o último erro. Query: instance (ID).",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": [
+                  {
+                    "instanceId": "9ce35207-...",
+                    "target": "webhook",
+                    "destination": "https://meu-sistema.exemplo",
+                    "count": 3,
+                    "oldest": "2026-12-14T09:00:00-03:00",
+                    "attempts": 4,
+                    "lastError": "webhook respondeu 502"
+                  }
+                ]
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/diagnostics": {
+      "delete": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Limpar o diagnóstico",
+        "description": "Apaga o histórico de status da conexão (o servidor guarda 7 dias) e os logs dela em memória. Não mexe na conexão nem na sessão; o checklist do diagnóstico é sempre calculado na hora.",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "history": 12,
+                  "logs": 38
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Diagnosticar conexão",
+        "description": "Checklist (sessão, se está no ar, quedas em 24 h, webhook respondendo, RabbitMQ, eventos parados, proxy, erros recentes) com o que fazer, mais histórico e logs recentes. status: ok, warn ou fail. Os textos vêm no idioma do cabeçalho Accept-Language (pt-BR ou en).",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "warn",
+                  "summary": "Há pontos de atenção.",
+                  "checks": [
+                    {
+                      "id": "quedas",
+                      "label": "Quedas nas últimas 24 h",
+                      "status": "warn",
+                      "detail": "2 queda(s).",
+                      "hint": "Algumas quedas são normais (rede, reinício)..."
+                    }
+                  ],
+                  "history": [],
+                  "pending": [],
+                  "recentLogs": []
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/history": {
+      "get": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Histórico de status",
+        "description": "Mudanças de status dos últimos 7 dias, da mais recente para a mais antiga. Query: limit (até 500).",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": [
+                  {
+                    "status": "connected",
+                    "at": "2026-12-14T09:10:00-03:00"
+                  },
+                  {
+                    "status": "reconnecting",
+                    "reason": "",
+                    "at": "2026-12-14T09:09:40-03:00"
+                  }
+                ]
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/logs": {
+      "get": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Logs de uma conexão",
+        "description": "Mesmos filtros de GET /logs, só desta conexão (vale com a chave da conexão).",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso"
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/reconnect": {
+      "post": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Reconectar",
+        "description": "Derruba e abre de novo a conexão (conexão presa ou depois de trocar o proxy).",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso"
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/webhook/test": {
+      "post": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Testar webhook",
+        "description": "Manda um evento WebhookTest (mesmo envelope dos eventos reais) direto ao webhook e devolve o que ele respondeu.",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "ok": true,
+                  "status": 200,
+                  "ms": 84,
+                  "response": "{\"ok\":true}"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instance/create": {
+      "post": {
+        "tags": [
+          "Instância (formato Evolution Go)"
+        ],
+        "summary": "Criar instância",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "name": "Comercial",
+                "token": "chave-escolhida-com-16-a-128-caracteres",
+                "tenant": "Minha Empresa",
+                "advancedSettings": {
+                  "alwaysOnline": false,
+                  "rejectCall": false,
+                  "msgRejectCall": "",
+                  "readMessages": false,
+                  "ignoreGroups": false,
+                  "ignoreStatus": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instance/all": {
+      "get": {
+        "tags": [
+          "Instância (formato Evolution Go)"
+        ],
+        "summary": "Listar instâncias",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instance/info/{id}": {
+      "get": {
+        "tags": [
+          "Instância (formato Evolution Go)"
+        ],
+        "summary": "Dados de uma instância",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instance/delete/{id}": {
+      "delete": {
+        "tags": [
+          "Instância (formato Evolution Go)"
+        ],
+        "summary": "Apagar instância",
+        "description": "Igual a DELETE /instances/{id}, inclusive as filas no RabbitMQ.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instance/forcereconnect/{id}": {
+      "post": {
+        "tags": [
+          "Instância (formato Evolution Go)"
+        ],
+        "summary": "Reconectar pela sessão guardada do número",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "number": "5511999998888"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instance/connect": {
+      "post": {
+        "tags": [
+          "Instância (formato Evolution Go)"
+        ],
+        "summary": "Gravar webhook/eventos e conectar",
+        "description": "Campo ausente mantém o valor salvo. phone pede código de pareamento. history (opcional): importação de conversas do período no próximo pareamento, só pelo webhook (eventos HistoryImport e HistoryMessages); null cancela. Mudança de fato no webhook, eventos ou RabbitMQ avisa o webhook (evento InstanceUpdated).",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "jid": "",
+                    "webhookUrl": "https://meu-sistema.exemplo/webhook",
+                    "eventString": "MESSAGE,..."
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "webhookUrl": "https://meu-sistema.exemplo/webhook",
+                "subscribe": [
+                  "MESSAGE",
+                  "SEND_MESSAGE",
+                  "READ_RECEIPT",
+                  "CONNECTION",
+                  "QRCODE"
+                ],
+                "rabbitmqEnable": "enabled",
+                "phone": "",
+                "history": {
+                  "from": "2026-11-01",
+                  "to": "2026-11-30",
+                  "groups": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instance/qr": {
+      "get": {
+        "tags": [
+          "Instância (formato Evolution Go)"
+        ],
+        "summary": "QR code atual",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "qrcode": "data:image/png;base64,...",
+                    "code": "2@..."
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instance/status": {
+      "get": {
+        "tags": [
+          "Instância (formato Evolution Go)"
+        ],
+        "summary": "Status",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "Connected": true,
+                    "LoggedIn": true,
+                    "Name": "Nome do perfil"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instance/disconnect": {
+      "post": {
+        "tags": [
+          "Instância (formato Evolution Go)"
+        ],
+        "summary": "Desconectar",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instance/history": {
+      "delete": {
+        "tags": [
+          "Instância (formato Evolution Go)"
+        ],
+        "summary": "Cancelar a importação de conversas",
+        "description": "Apaga o pedido de importação e, se estiver rodando, para de mandar lotes; o webhook recebe HistoryImport com status cancelled. Os lotes já mandados não voltam.",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "cancelled": true,
+                    "wasRunning": true
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instance/reconnect": {
+      "post": {
+        "tags": [
+          "Instância (formato Evolution Go)"
+        ],
+        "summary": "Reconectar",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instance/logout": {
+      "delete": {
+        "tags": [
+          "Instância (formato Evolution Go)"
+        ],
+        "summary": "Sair do aparelho",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instance/{id}/advanced-settings": {
+      "get": {
+        "tags": [
+          "Instância (formato Evolution Go)"
+        ],
+        "summary": "Ler opções avançadas",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Instância (formato Evolution Go)"
+        ],
+        "summary": "Gravar opções avançadas",
+        "description": "Mudança de fato avisa o webhook (evento InstanceUpdated).",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conexão"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "alwaysOnline": false,
+                "rejectCall": true,
+                "msgRejectCall": "Não atendemos ligações.",
+                "readMessages": false,
+                "ignoreGroups": false,
+                "ignoreStatus": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/send/text": {
+      "post": {
+        "tags": [
+          "Envio"
+        ],
+        "summary": "Texto",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "Info": {
+                      "ID": "3EB0B624E97D99B205EB8D",
+                      "Chat": "5511999998888@s.whatsapp.net",
+                      "IsFromMe": true,
+                      "Timestamp": "2026-12-14T09:10:00-03:00"
+                    },
+                    "Message": {}
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha no envio: o texto real do erro da biblioteca de mensagens (ex.: número sem conta, servidor recusou). Sem sessão ativa: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "number": "5511999998888",
+                "text": "Olá! *negrito* _itálico_",
+                "formatJid": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/send/media": {
+      "post": {
+        "tags": [
+          "Envio"
+        ],
+        "summary": "Mídia (foto, vídeo, áudio, documento)",
+        "description": "type: image, video, ptv, audio (sempre voz) ou document. url: endereço http(s), data URI ou base64. Também aceita multipart (campo file). Com a proteção de endereços internos ligada, URLs da rede interna são bloqueadas, salvo as redes liberadas.",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "Info": {
+                      "ID": "3EB0B624E97D99B205EB8D",
+                      "Chat": "5511999998888@s.whatsapp.net",
+                      "IsFromMe": true,
+                      "Timestamp": "2026-12-14T09:10:00-03:00"
+                    },
+                    "Message": {}
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha no envio: o texto real do erro da biblioteca de mensagens (ex.: número sem conta, servidor recusou). Sem sessão ativa: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "number": "5511999998888",
+                "type": "image",
+                "url": "https://picsum.photos/600/400",
+                "caption": "Legenda",
+                "filename": "foto.jpg",
+                "formatJid": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/send/sticker": {
+      "post": {
+        "tags": [
+          "Envio"
+        ],
+        "summary": "Figurinha",
+        "description": "WebP vai como veio; PNG/JPG viram WebP 512x512; GIF vira figurinha animada.",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "Info": {
+                      "ID": "3EB0B624E97D99B205EB8D",
+                      "Chat": "5511999998888@s.whatsapp.net",
+                      "IsFromMe": true,
+                      "Timestamp": "2026-12-14T09:10:00-03:00"
+                    },
+                    "Message": {}
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha no envio: o texto real do erro da biblioteca de mensagens (ex.: número sem conta, servidor recusou). Sem sessão ativa: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "number": "5511999998888",
+                "sticker": "https://picsum.photos/300",
+                "formatJid": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/send/location": {
+      "post": {
+        "tags": [
+          "Envio"
+        ],
+        "summary": "Localização",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "Info": {
+                      "ID": "3EB0B624E97D99B205EB8D",
+                      "Chat": "5511999998888@s.whatsapp.net",
+                      "IsFromMe": true,
+                      "Timestamp": "2026-12-14T09:10:00-03:00"
+                    },
+                    "Message": {}
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha no envio: o texto real do erro da biblioteca de mensagens (ex.: número sem conta, servidor recusou). Sem sessão ativa: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "number": "5511999998888",
+                "latitude": -23.5505,
+                "longitude": -46.6333,
+                "name": "Praça da Sé",
+                "address": "São Paulo - SP",
+                "formatJid": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/send/contact": {
+      "post": {
+        "tags": [
+          "Envio"
+        ],
+        "summary": "Cartão de contato",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "Info": {
+                      "ID": "3EB0B624E97D99B205EB8D",
+                      "Chat": "5511999998888@s.whatsapp.net",
+                      "IsFromMe": true,
+                      "Timestamp": "2026-12-14T09:10:00-03:00"
+                    },
+                    "Message": {}
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha no envio: o texto real do erro da biblioteca de mensagens (ex.: número sem conta, servidor recusou). Sem sessão ativa: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "number": "5511999998888",
+                "vcard": {
+                  "fullName": "Maria Silva",
+                  "organization": "Loja Exemplo",
+                  "phone": "5511988887777"
+                },
+                "formatJid": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/send/poll": {
+      "post": {
+        "tags": [
+          "Envio"
+        ],
+        "summary": "Enquete",
+        "description": "De 2 a 12 opções. maxAnswer 1 = uma resposta; 0 = várias.",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "Info": {
+                      "ID": "3EB0B624E97D99B205EB8D",
+                      "Chat": "5511999998888@s.whatsapp.net",
+                      "IsFromMe": true,
+                      "Timestamp": "2026-12-14T09:10:00-03:00"
+                    },
+                    "Message": {}
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha no envio: o texto real do erro da biblioteca de mensagens (ex.: número sem conta, servidor recusou). Sem sessão ativa: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "number": "5511999998888",
+                "question": "Qual horário prefere?",
+                "options": [
+                  "Manhã",
+                  "Tarde",
+                  "Noite"
+                ],
+                "maxAnswer": 1,
+                "formatJid": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/send/link": {
+      "post": {
+        "tags": [
+          "Envio"
+        ],
+        "summary": "Texto com prévia de link",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "Info": {
+                      "ID": "3EB0B624E97D99B205EB8D",
+                      "Chat": "5511999998888@s.whatsapp.net",
+                      "IsFromMe": true,
+                      "Timestamp": "2026-12-14T09:10:00-03:00"
+                    },
+                    "Message": {}
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha no envio: o texto real do erro da biblioteca de mensagens (ex.: número sem conta, servidor recusou). Sem sessão ativa: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "number": "5511999998888",
+                "text": "Veja: https://go.dev",
+                "formatJid": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/send/button": {
+      "post": {
+        "tags": [
+          "Envio"
+        ],
+        "summary": "Botões",
+        "description": "type: reply (até 3), url, copy, call, pix (sozinho). reply não se mistura com url/copy/call.",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "Info": {
+                      "ID": "3EB0B624E97D99B205EB8D",
+                      "Chat": "5511999998888@s.whatsapp.net",
+                      "IsFromMe": true,
+                      "Timestamp": "2026-12-14T09:10:00-03:00"
+                    },
+                    "Message": {}
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha no envio: o texto real do erro da biblioteca de mensagens (ex.: número sem conta, servidor recusou). Sem sessão ativa: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "number": "5511999998888",
+                "title": "Confirma o pedido?",
+                "description": "Pedido #123",
+                "footer": "Loja Exemplo",
+                "formatJid": true,
+                "buttons": [
+                  {
+                    "type": "reply",
+                    "id": "sim",
+                    "displayText": "Sim"
+                  },
+                  {
+                    "type": "reply",
+                    "id": "nao",
+                    "displayText": "Não"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/send/carousel": {
+      "post": {
+        "tags": [
+          "Envio"
+        ],
+        "summary": "Carrossel",
+        "description": "1 a 10 cards. Botões: REPLY, URL (id = endereço), CALL (id = telefone), COPY (copyCode).",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "Info": {
+                      "ID": "3EB0B624E97D99B205EB8D",
+                      "Chat": "5511999998888@s.whatsapp.net",
+                      "IsFromMe": true,
+                      "Timestamp": "2026-12-14T09:10:00-03:00"
+                    },
+                    "Message": {}
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha no envio: o texto real do erro da biblioteca de mensagens (ex.: número sem conta, servidor recusou). Sem sessão ativa: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "number": "5511999998888",
+                "body": "Confira as ofertas",
+                "footer": "Loja Exemplo",
+                "formatJid": true,
+                "cards": [
+                  {
+                    "header": {
+                      "title": "Tênis",
+                      "subtitle": "R$ 199",
+                      "imageUrl": "https://picsum.photos/600/400"
+                    },
+                    "body": {
+                      "text": "Tamanhos 34 a 44"
+                    },
+                    "buttons": [
+                      {
+                        "type": "REPLY",
+                        "displayText": "Quero este",
+                        "id": "tenis"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/send/list": {
+      "post": {
+        "tags": [
+          "Envio"
+        ],
+        "summary": "Lista (não suportada)",
+        "description": "Responde 501: nenhum formato de lista aparece no iPhone. Use botões ou menu numerado.",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Não suportado"
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/message/react": {
+      "post": {
+        "tags": [
+          "Mensagens"
+        ],
+        "summary": "Reagir",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "Info": {
+                      "ID": "3EB0B624E97D99B205EB8D",
+                      "Chat": "5511999998888@s.whatsapp.net",
+                      "IsFromMe": true,
+                      "Timestamp": "2026-12-14T09:10:00-03:00"
+                    },
+                    "Message": {}
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha no envio: o texto real do erro da biblioteca de mensagens (ex.: número sem conta, servidor recusou). Sem sessão ativa: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "number": "5511999998888@s.whatsapp.net",
+                "id": "3EB0...",
+                "reaction": "👍",
+                "fromMe": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/message/edit": {
+      "post": {
+        "tags": [
+          "Mensagens"
+        ],
+        "summary": "Editar",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "messageId": "3EB0...",
+                    "timestamp": "..."
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha no envio: o texto real do erro da biblioteca de mensagens (ex.: número sem conta, servidor recusou). Sem sessão ativa: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "chat": "5511999998888@s.whatsapp.net",
+                "messageId": "3EB0...",
+                "message": "Texto novo"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/message/delete": {
+      "post": {
+        "tags": [
+          "Mensagens"
+        ],
+        "summary": "Apagar para todos",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "messageId": "3EB0...",
+                    "timestamp": "..."
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha no envio: o texto real do erro da biblioteca de mensagens (ex.: número sem conta, servidor recusou). Sem sessão ativa: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "chat": "5511999998888@s.whatsapp.net",
+                "messageId": "3EB0..."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/message/markread": {
+      "post": {
+        "tags": [
+          "Mensagens"
+        ],
+        "summary": "Marcar como lida",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "timestamp": "..."
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "number": "5511999998888@s.whatsapp.net",
+                "id": [
+                  "3EB0..."
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/message/presence": {
+      "post": {
+        "tags": [
+          "Mensagens"
+        ],
+        "summary": "Digitando / gravando",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "timestamp": "..."
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "number": "5511999998888",
+                "state": "composing",
+                "isAudio": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/message/status": {
+      "post": {
+        "tags": [
+          "Mensagens"
+        ],
+        "summary": "Status de uma mensagem enviada",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "result": {
+                      "message_id": "3EB0...",
+                      "status": "Delivered",
+                      "timestamp": "...",
+                      "source": "api"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "id": "3EB0..."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/check": {
+      "post": {
+        "tags": [
+          "Usuário"
+        ],
+        "summary": "Conferir números",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "Users": [
+                      {
+                        "Query": "5511999998888",
+                        "IsInWhatsapp": true,
+                        "JID": "5511999998888@s.whatsapp.net",
+                        "RemoteJID": "5511999998888@s.whatsapp.net",
+                        "LID": "123@lid",
+                        "PhoneNumber": "",
+                        "VerifiedName": ""
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "number": [
+                  "5511999998888"
+                ],
+                "formatJid": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/avatar": {
+      "post": {
+        "tags": [
+          "Usuário"
+        ],
+        "summary": "Foto de perfil",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "url": "https://...",
+                    "id": "1",
+                    "type": "image"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "number": "5511999998888",
+                "preview": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/contacts": {
+      "get": {
+        "tags": [
+          "Usuário"
+        ],
+        "summary": "Contatos",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": [
+                    {
+                      "Jid": "5511999998888@s.whatsapp.net",
+                      "Found": true,
+                      "FullName": "Maria",
+                      "PushName": "Maria",
+                      "BusinessName": ""
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/profileName": {
+      "post": {
+        "tags": [
+          "Usuário"
+        ],
+        "summary": "Mudar o nome do perfil",
+        "description": "Muda o perfil real da conta conectada.",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "success": true
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "name": "Loja Exemplo"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/profilePicture": {
+      "post": {
+        "tags": [
+          "Usuário"
+        ],
+        "summary": "Mudar a foto do perfil",
+        "description": "Muda a foto real da conta conectada. image: URL, data URI ou base64 (até 10 MB).",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "success": true
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "image": "https://picsum.photos/640"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

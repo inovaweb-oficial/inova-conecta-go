@@ -72,8 +72,10 @@ Your system ──HTTP──► Inova Conecta Go ──► whatsmeow ──► m
 
 Header `apikey: <key>` (or `Authorization: Bearer <key>`).
 
-- **Global key** (`GLOBAL_API_KEY`, set in Docker Compose): full access, including
-  creating, listing and deleting connections.
+- **Global key** (`GLOBAL_API_KEY`, set in Docker Compose, at least 32 characters): full access,
+  including creating, listing and deleting connections. It does not work on MCP.
+- **MCP key**: generated in the panel (**Server** tab), only for `/mcp`; stored as a hash, revocable
+  without restarting.
 - **Connection key**: given when creating the connection or generated. The database keeps
   its **sha256 hash** (to check it) and an **encrypted copy** with AES-256-GCM
   (`TOKEN_ENCRYPTION_KEY`), because the webhook sends the key in clear text in the
@@ -113,3 +115,8 @@ The receiving system stores whatever arrives: both, only the number or only the 
 - No secrets in the repository: `.env` is ignored; use `.env.example` as the template.
 - Logs never record message content.
 - SQL queries always use parameters.
+- **Failed-attempt limit** (`internal/authguard`): wrong keys counted per IP; over the limit the IP gets `429` for a while. Rules and the never-block list in the database (`ic_settings`), blocks in memory. Behind a proxy, `TRUSTED_PROXIES` gives the real client IP.
+- **Internal addresses** (`internal/netguard`): every outgoing fetch built from API data (media, link preview, profile picture, webhook) checks the resolved IP on each connection; on/off and allowed networks in the panel.
+- **Errors and headers:** unexpected `500` answers a generic message (detail in the log); the panel is served with CSP, `X-Frame-Options`, `X-Content-Type-Options` and `Referrer-Policy`.
+
+Full guide: [security.md](security.md).

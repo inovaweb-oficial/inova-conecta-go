@@ -13,6 +13,7 @@ import (
 
 	"inova-conecta-go/internal/instances"
 	"inova-conecta-go/internal/logbuf"
+	"inova-conecta-go/internal/netguard"
 	"inova-conecta-go/internal/outbound"
 	"inova-conecta-go/internal/session"
 )
@@ -165,7 +166,7 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, list)
+	writeJSON(w, http.StatusOK, translateHistory(w, list))
 }
 
 func (s *Server) reconnect(w http.ResponseWriter, r *http.Request) {
@@ -187,6 +188,9 @@ func (s *Server) webhookTest(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	if isEnglish(w) {
+		res.Error = translateError(res.Error)
 	}
 	writeJSON(w, http.StatusOK, res)
 }
@@ -217,54 +221,54 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 
 	// 1. Sessão pareada
 	if inst.JID != "" {
-		add(Check{ID: "pareada", Label: "Sessão pareada", Status: "ok", Detail: "Número " + strings.SplitN(inst.JID, ":", 2)[0]})
+		add(Check{ID: "pareada", Label: tr(w, "Sessão pareada", "Paired session"), Status: "ok", Detail: tr(w, "Número ", "Number ") + strings.SplitN(inst.JID, ":", 2)[0]})
 	} else {
-		add(Check{ID: "pareada", Label: "Sessão pareada", Status: "fail", Detail: "A conexão não tem sessão salva (nunca pareou ou saiu do aparelho).",
-			Hint: "Conecte e leia o QR code (ou use o código de pareamento)."})
+		add(Check{ID: "pareada", Label: tr(w, "Sessão pareada", "Paired session"), Status: "fail", Detail: tr(w, "A conexão não tem sessão salva (nunca pareou ou saiu do aparelho).", "The connection has no saved session (never paired or logged out)."),
+			Hint: tr(w, "Conecte e leia o QR code (ou use o código de pareamento).", "Connect and scan the QR code (or use the pairing code).")})
 	}
 
 	// 2. Conectada agora
-	status := Check{ID: "conectada", Label: "Conectada agora"}
+	status := Check{ID: "conectada", Label: tr(w, "Conectada agora", "Connected now")}
 	switch {
 	case v.Connected && v.LoggedIn:
-		status.Status, status.Detail = "ok", "Conectada e pronta para enviar e receber."
+		status.Status, status.Detail = "ok", tr(w, "Conectada e pronta para enviar e receber.", "Connected and ready to send and receive.")
 	case inst.Status == instances.StatusQR:
-		status.Status, status.Detail, status.Hint = "warn", "Esperando a leitura do QR code.", "Leia o QR no celular em Aparelhos conectados."
+		status.Status, status.Detail, status.Hint = "warn", tr(w, "Esperando a leitura do QR code.", "Waiting for the QR code to be scanned."), tr(w, "Leia o QR no celular em Aparelhos conectados.", "Scan the QR on the phone under Linked devices.")
 	case inst.Status == instances.StatusConnecting || inst.Status == instances.StatusReconnecting:
-		status.Status, status.Detail, status.Hint = "warn", "Tentando conectar agora.", "Aguarde alguns segundos; se não voltar, veja os logs e as quedas abaixo."
+		status.Status, status.Detail, status.Hint = "warn", tr(w, "Tentando conectar agora.", "Trying to connect now."), tr(w, "Aguarde alguns segundos; se não voltar, veja os logs e as quedas abaixo.", "Wait a few seconds; if it does not come back, check the logs and drops below.")
 	case inst.Status == instances.StatusLoggedOut:
-		status.Status, status.Detail, status.Hint = "fail", "O aparelho foi desconectado pelo celular.", "Pareie de novo (conectar e ler o QR)."
+		status.Status, status.Detail, status.Hint = "fail", tr(w, "O aparelho foi desconectado pelo celular.", "The device was unlinked from the phone."), tr(w, "Pareie de novo (conectar e ler o QR).", "Pair again (connect and scan the QR).")
 	case inst.Status == instances.StatusQRExpired:
-		status.Status, status.Detail, status.Hint = "fail", "O limite de QR codes acabou sem leitura.", "Peça a conexão de novo e leia o QR."
+		status.Status, status.Detail, status.Hint = "fail", tr(w, "O limite de QR codes acabou sem leitura.", "The QR code limit ran out without a scan."), tr(w, "Peça a conexão de novo e leia o QR.", "Request the connection again and scan the QR.")
 	case inst.Status == instances.StatusBanned:
-		status.Status, status.Detail, status.Hint = "fail", "Bloqueio temporário da conta: "+inst.StatusReason, "Espere o prazo do bloqueio e revise o volume de envios."
+		status.Status, status.Detail, status.Hint = "fail", tr(w, "Bloqueio temporário da conta: ", "Temporary account ban: ")+translateReason(w, inst.StatusReason), tr(w, "Espere o prazo do bloqueio e revise o volume de envios.", "Wait for the ban to expire and review your sending volume.")
 	case inst.Status == instances.StatusReplaced:
-		status.Status, status.Detail, status.Hint = "fail", "Outra conexão abriu com a mesma sessão.", "Verifique se não há outro serviço usando este número; depois reconecte."
+		status.Status, status.Detail, status.Hint = "fail", tr(w, "Outra conexão abriu com a mesma sessão.", "Another connection opened with the same session."), tr(w, "Verifique se não há outro serviço usando este número; depois reconecte.", "Check that no other service is using this number; then reconnect.")
 	default:
-		status.Status, status.Detail = "warn", "Desconectada"+suffix(inst.StatusReason)+"."
-		status.Hint = "Conecte de novo (com sessão salva, não precisa de QR)."
+		status.Status, status.Detail = "warn", tr(w, "Desconectada", "Disconnected")+suffix(translateReason(w, inst.StatusReason))+"."
+		status.Hint = tr(w, "Conecte de novo (com sessão salva, não precisa de QR).", "Connect again (with a saved session, no QR is needed).")
 	}
 	add(status)
 
 	// 3. Volta sozinha
 	if inst.AutoConnect {
-		add(Check{ID: "automatica", Label: "Volta sozinha ao reiniciar", Status: "ok", Detail: "Reconecta sozinha quando o serviço sobe."})
+		add(Check{ID: "automatica", Label: tr(w, "Volta sozinha ao reiniciar", "Comes back on restart"), Status: "ok", Detail: tr(w, "Reconecta sozinha quando o serviço sobe.", "Reconnects on its own when the service starts.")})
 	} else {
-		add(Check{ID: "automatica", Label: "Volta sozinha ao reiniciar", Status: "info", Detail: "Não: foi parada pela API ou ainda não pareou."})
+		add(Check{ID: "automatica", Label: tr(w, "Volta sozinha ao reiniciar", "Comes back on restart"), Status: "info", Detail: tr(w, "Não: foi parada pela API ou ainda não pareou.", "No: it was stopped through the API or has not paired yet.")})
 	}
 
 	// 4. Quedas nas últimas 24 h
 	if n, err := s.repo.CountSince(ctx, inst.ID, time.Now().Add(-24*time.Hour), "reconnecting"); err == nil {
-		c := Check{ID: "quedas", Label: "Quedas nas últimas 24 h", Detail: fmt.Sprintf("%d queda(s).", n)}
+		c := Check{ID: "quedas", Label: tr(w, "Quedas nas últimas 24 h", "Drops in the last 24 h"), Detail: fmt.Sprintf(tr(w, "%d queda(s).", "%d drop(s)."), n)}
 		switch {
 		case n == 0:
 			c.Status = "ok"
 		case n <= 3:
 			c.Status = "warn"
-			c.Hint = "Algumas quedas são normais (rede, reinício). Se aumentar, veja a internet do servidor e o proxy."
+			c.Hint = tr(w, "Algumas quedas são normais (rede, reinício). Se aumentar, veja a internet do servidor e o proxy.", "A few drops are normal (network, restart). If it grows, check the server's internet and the proxy.")
 		default:
 			c.Status = "fail"
-			c.Hint = "Conexão instável: confira a rede do servidor, o proxy e se o celular está com internet."
+			c.Hint = tr(w, "Conexão instável: confira a rede do servidor, o proxy e se o celular está com internet.", "Unstable connection: check the server's network, the proxy and whether the phone has internet.")
 		}
 		add(c)
 	}
@@ -272,11 +276,11 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 	// 5. Destinos dos eventos
 	set := inst.Settings
 	if set.WebhookURL == "" && !set.RabbitMQ {
-		add(Check{ID: "destino", Label: "Destino dos eventos", Status: "warn", Detail: "Nem webhook nem RabbitMQ: as mensagens recebidas não vão para lugar nenhum.",
-			Hint: "Configure a URL do webhook ou ligue o RabbitMQ em Eventos."})
+		add(Check{ID: "destino", Label: tr(w, "Destino dos eventos", "Event destination"), Status: "warn", Detail: tr(w, "Nem webhook nem RabbitMQ: as mensagens recebidas não vão para lugar nenhum.", "Neither webhook nor RabbitMQ: received messages go nowhere."),
+			Hint: tr(w, "Configure a URL do webhook ou ligue o RabbitMQ em Eventos.", "Set the webhook URL or turn RabbitMQ on under Events.")})
 	}
 	if set.WebhookURL != "" {
-		add(s.webhookReachable(ctx, set.WebhookURL))
+		add(s.webhookReachable(ctx, w, set.WebhookURL))
 	}
 	var pending []outbound.Pending
 	if s.dispatcher != nil {
@@ -286,14 +290,14 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 		c := Check{ID: "rabbitmq", Label: "RabbitMQ"}
 		switch {
 		case s.dispatcher == nil || !s.dispatcher.RabbitConfigured():
-			c.Status, c.Detail, c.Hint = "fail", "Ligado na conexão, mas o servidor não tem AMQP_URL.", "Configure AMQP_URL no servidor ou desligue o RabbitMQ nesta conexão."
+			c.Status, c.Detail, c.Hint = "fail", tr(w, "Ligado na conexão, mas o servidor não tem AMQP_URL.", "On for this connection, but the server has no AMQP_URL."), tr(w, "Configure AMQP_URL no servidor ou desligue o RabbitMQ nesta conexão.", "Set AMQP_URL on the server or turn RabbitMQ off for this connection.")
 		case s.dispatcher.RabbitConnected():
-			c.Status, c.Detail = "ok", "Conectado."
+			c.Status, c.Detail = "ok", tr(w, "Conectado.", "Connected.")
 		default:
-			c.Status, c.Detail = "info", "Sem conexão aberta agora (conecta no próximo evento)."
+			c.Status, c.Detail = "info", tr(w, "Sem conexão aberta agora (conecta no próximo evento).", "No open connection right now (connects on the next event).")
 			for _, p := range pending {
 				if p.Target == outbound.TargetRabbit {
-					c.Status, c.Detail, c.Hint = "fail", "Não conecta e há eventos esperando: "+p.LastError, "Confira se o RabbitMQ está no ar e se o AMQP_URL está certo."
+					c.Status, c.Detail, c.Hint = "fail", tr(w, "Não conecta e há eventos esperando: ", "Cannot connect and there are events waiting: ")+p.LastError, tr(w, "Confira se o RabbitMQ está no ar e se o AMQP_URL está certo.", "Check that RabbitMQ is up and AMQP_URL is right.")
 				}
 			}
 		}
@@ -306,13 +310,13 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 		total += p.Count
 	}
 	if total == 0 {
-		add(Check{ID: "fila", Label: "Eventos parados na fila", Status: "ok", Detail: "Nenhum: tudo entregue."})
+		add(Check{ID: "fila", Label: tr(w, "Eventos parados na fila", "Events waiting in the outbox"), Status: "ok", Detail: tr(w, "Nenhum: tudo entregue.", "None: everything delivered.")})
 	} else {
 		oldest := pending[0]
-		c := Check{ID: "fila", Label: "Eventos parados na fila", Status: "warn",
-			Detail: fmt.Sprintf("%d evento(s) esperando; o mais antigo há %s (%s %s). Último erro: %s", total,
+		c := Check{ID: "fila", Label: tr(w, "Eventos parados na fila", "Events waiting in the outbox"), Status: "warn",
+			Detail: fmt.Sprintf(tr(w, "%d evento(s) esperando; o mais antigo há %s (%s %s). Último erro: %s", "%d event(s) waiting; the oldest for %s (%s %s). Last error: %s"), total,
 				time.Since(oldest.Oldest).Round(time.Second), oldest.Target, oldest.Destination, oldest.LastError),
-			Hint: "Eles serão entregues em ordem quando o destino voltar. Corrija o destino (webhook ou RabbitMQ)."}
+			Hint: tr(w, "Eles serão entregues em ordem quando o destino voltar. Corrija o destino (webhook ou RabbitMQ).", "They will be delivered in order when the destination comes back. Fix the destination (webhook or RabbitMQ).")}
 		if time.Since(oldest.Oldest) > 30*time.Minute {
 			c.Status = "fail"
 		}
@@ -321,28 +325,28 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 
 	// 7. Proxy
 	if inst.Proxy != nil {
-		add(Check{ID: "proxy", Label: "Proxy", Status: "info", Detail: fmt.Sprintf("Usando %s://%s:%s.", inst.Proxy.Protocol, inst.Proxy.Host, inst.Proxy.Port),
-			Hint: "Se a conexão não abre ou cai muito, teste sem o proxy."})
+		add(Check{ID: "proxy", Label: "Proxy", Status: "info", Detail: fmt.Sprintf(tr(w, "Usando %s://%s:%s.", "Using %s://%s:%s."), inst.Proxy.Protocol, inst.Proxy.Host, inst.Proxy.Port),
+			Hint: tr(w, "Se a conexão não abre ou cai muito, teste sem o proxy.", "If the connection does not open or drops a lot, test without the proxy.")})
 	}
 
 	// 8. Eventos assinados
 	ev := strings.Join(set.Events, ", ")
 	if ev == "" {
-		ev = "padrão (" + strings.Join(session.DefaultEvents, ", ") + ")"
+		ev = tr(w, "padrão (", "default (") + strings.Join(session.DefaultEvents, ", ") + ")"
 	}
-	add(Check{ID: "eventos", Label: "Eventos enviados", Status: "info", Detail: ev})
+	add(Check{ID: "eventos", Label: tr(w, "Eventos enviados", "Events sent"), Status: "info", Detail: ev})
 
 	// 9. Erros recentes no log
 	var recent []logbuf.Entry
 	if s.logs != nil {
 		recent = s.logs.Query(logbuf.Filter{Instance: inst.Name, Limit: 40})
 		bad := s.logs.Query(logbuf.Filter{Instance: inst.Name, MinLevel: slog.LevelWarn, Since: time.Now().Add(-30 * time.Minute), Limit: 100})
-		c := Check{ID: "log", Label: "Avisos e erros (30 min)", Status: "ok", Detail: "Nenhum."}
+		c := Check{ID: "log", Label: tr(w, "Avisos e erros (30 min)", "Warnings and errors (30 min)"), Status: "ok", Detail: tr(w, "Nenhum.", "None.")}
 		if len(bad) > 0 {
 			last := bad[len(bad)-1]
 			c.Status = "warn"
-			c.Detail = fmt.Sprintf("%d registro(s). Último: %s", len(bad), last.Message)
-			c.Hint = "Veja os logs da conexão para o detalhe."
+			c.Detail = fmt.Sprintf(tr(w, "%d registro(s). Último: %s", "%d record(s). Last: %s"), len(bad), last.Message)
+			c.Hint = tr(w, "Veja os logs da conexão para o detalhe.", "See the connection logs for details.")
 		}
 		add(c)
 	}
@@ -353,7 +357,7 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 			worst = c.Status
 		}
 	}
-	summary := map[string]string{"ok": "Tudo certo com esta conexão.", "warn": "Há pontos de atenção.", "fail": "Há problemas a corrigir."}[worst]
+	summary := map[string]string{"ok": tr(w, "Tudo certo com esta conexão.", "All good with this connection."), "warn": tr(w, "Há pontos de atenção.", "There are points that need attention."), "fail": tr(w, "Há problemas a corrigir.", "There are problems to fix.")}[worst]
 	hist, _ := s.repo.History(ctx, inst.ID, 15)
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -361,7 +365,7 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 		"status":      worst,
 		"summary":     summary,
 		"checks":      checks,
-		"history":     hist,
+		"history":     translateHistory(w, hist),
 		"pending":     pending,
 		"recentLogs":  recent,
 		"generatedAt": time.Now(),
@@ -376,28 +380,33 @@ func suffix(reason string) string {
 }
 
 // webhookReachable só confere se o endereço responde (HEAD, sem mandar evento).
-func (s *Server) webhookReachable(ctx context.Context, dest string) Check {
-	c := Check{ID: "webhook", Label: "Webhook responde"}
+func (s *Server) webhookReachable(ctx context.Context, w http.ResponseWriter, dest string) Check {
+	c := Check{ID: "webhook", Label: tr(w, "Webhook responde", "Webhook responds")}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, dest, nil)
 	if err != nil {
-		c.Status, c.Detail = "fail", "URL inválida."
+		c.Status, c.Detail = "fail", tr(w, "URL inválida.", "Invalid URL.")
 		return c
 	}
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := netguard.Client(5*time.Second, false) // só internet pública e redes liberadas
 	started := time.Now()
 	resp, err := client.Do(req)
+	if errors.Is(err, netguard.ErrBlocked) {
+		c.Status, c.Detail = "fail", tr(w, "Endereço interno bloqueado (proteção contra SSRF): o webhook aponta para a rede interna.", "Internal address blocked (SSRF protection): the webhook points to the internal network.")
+		c.Hint = tr(w, "Se esse destino é de confiança (ex.: o sistema que recebe os eventos na mesma rede), libere o IP ou a rede em OUTBOUND_ALLOW_NETWORKS e reinicie o serviço.", "If this destination is trusted (e.g. the system receiving the events on the same network), allow its IP or network in OUTBOUND_ALLOW_NETWORKS and restart the service.")
+		return c
+	}
 	if err != nil {
-		c.Status, c.Detail = "fail", "Não respondeu: "+shortErr(err)
-		c.Hint = "Confira se o sistema que recebe os eventos está no ar e se a URL está certa. Use \"Testar webhook\" para um envio de verdade."
+		c.Status, c.Detail = "fail", tr(w, "Não respondeu: ", "Did not answer: ")+shortErr(err)
+		c.Hint = tr(w, "Confira se o sistema que recebe os eventos está no ar e se a URL está certa. Use \"Testar webhook\" para um envio de verdade.", "Check that the system receiving the events is up and the URL is right. Use \"Test webhook\" for a real delivery.")
 		return c
 	}
 	resp.Body.Close()
 	c.Status = "ok"
-	c.Detail = fmt.Sprintf("Respondeu HTTP %d em %d ms (teste sem enviar evento).", resp.StatusCode, time.Since(started).Milliseconds())
+	c.Detail = fmt.Sprintf(tr(w, "Respondeu HTTP %d em %d ms (teste sem enviar evento).", "Answered HTTP %d in %d ms (test without sending an event)."), resp.StatusCode, time.Since(started).Milliseconds())
 	if resp.StatusCode >= 500 {
-		c.Status, c.Hint = "warn", "O endereço está com erro interno; um evento real pode falhar."
+		c.Status, c.Hint = "warn", tr(w, "O endereço está com erro interno; um evento real pode falhar.", "The address returns an internal error; a real event may fail.")
 	}
 	return c
 }

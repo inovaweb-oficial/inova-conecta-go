@@ -13,6 +13,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 
 	"inova-conecta-go/internal/instances"
+	"inova-conecta-go/internal/netguard"
 )
 
 // checkedUser é um item do /user/check (formato da Evolution Go).
@@ -135,7 +136,8 @@ func (h *Handler) avatar(w http.ResponseWriter, r *http.Request, inst instances.
 	defer cancel()
 	pic, err := client.GetProfilePictureInfo(ctx, jid, &whatsmeow.GetProfilePictureParams{Preview: body.Preview})
 	if err != nil {
-		fail(w, http.StatusInternalServerError, err.Error())
+		h.log.Error("falha ao buscar a foto do perfil", "erro", err)
+		fail(w, http.StatusInternalServerError, "internal error")
 		return
 	}
 	ok(w, pic)
@@ -236,7 +238,7 @@ func loadImage(ctx context.Context, src string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := imageClient.Do(req)
 		if err != nil {
 			return nil, fmt.Errorf("failed to fetch image from URL: %v", err)
 		}
@@ -262,3 +264,7 @@ func loadImage(ctx context.Context, src string) ([]byte, error) {
 	}
 	return data, nil
 }
+
+// imageClient baixa a foto do perfil só da internet pública (e das redes
+// liberadas em OUTBOUND_ALLOW_NETWORKS): nada de endereço interno (SSRF).
+var imageClient = netguard.Client(30*time.Second, true)

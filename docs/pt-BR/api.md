@@ -108,7 +108,7 @@ Tudo por variáveis de ambiente (ou arquivo `.env` na pasta onde o serviço roda
 |---|---|---|
 | `PORT` | `8095` | Porta da API. |
 | `DATABASE_URL` | — (obrigatória) | Endereço do PostgreSQL. |
-| `GLOBAL_API_KEY` | — (obrigatória, mín. 16) | Chave global: acesso total. Gere com `openssl rand -hex 32`. |
+| `GLOBAL_API_KEY` | — (obrigatória, mín. 32) | Chave global: acesso total. Gere com `openssl rand -hex 32`. |
 | `TOKEN_ENCRYPTION_KEY` | — (obrigatória, mín. 16) | Criptografa a chave de cada conexão no banco. **Não troque depois**: as chaves guardadas deixam de abrir. |
 | `AMQP_URL` | vazio | RabbitMQ para os eventos. Vazio = só webhook. |
 | `QUEUE_MAX_LENGTH` | `0` | Limite **inicial** de mensagens por fila do RabbitMQ (0 = sem limite). Depois de trocado pelo painel, vale o gravado no banco. Ver [Limite das filas do RabbitMQ](#limite-das-filas-do-rabbitmq). |
@@ -128,10 +128,16 @@ Tudo por variáveis de ambiente (ou arquivo `.env` na pasta onde o serviço roda
 | `MCP_READONLY` | `false` | Valor inicial do modo só leitura do MCP (ver, diagnosticar, logs). Também muda pelo painel. |
 | `CORS_ORIGINS` | vazio | Origens que podem chamar a API pelo navegador, separadas por vírgula (ex.: painel hospedado em outro domínio). Vazio = só o próprio servidor; `*` = qualquer uma. |
 | `METRICS_KEY` | vazio | Chave só para `GET /metrics` (Prometheus/Grafana), sem acesso ao resto da API. Vazia = só a chave global abre. Mínimo de 16 caracteres. |
+| `TRUSTED_PROXIES` | vazio | Proxies reversos na frente do serviço (HAProxy, Nginx, Caddy), em IP ou CIDR, separados por vírgula. Só para conexões vindas deles o IP real do cliente é lido de `X-Forwarded-For` / `X-Real-IP`, para o [limite de tentativas](#limite-de-tentativas) bloquear o IP certo. Vazio = o IP da conexão. |
+| `OUTBOUND_PROTECTION` | `false` | Estado **inicial** da [proteção de endereços internos](#proteção-de-endereços-internos-ssrf) (SSRF). Desligada por padrão; ligue no painel (aba **Segurança**), recomendado em produção. Depois de salvo no painel, vale o do banco. |
+| `OUTBOUND_ALLOW_NETWORKS` | vazio | Redes internas que o serviço pode chamar quando a proteção está ligada, em CIDR ou IP, separadas por vírgula (ex.: `10.0.0.12` ou `172.18.0.0/16`). Só o valor inicial: depois se troca pelo painel (aba **Segurança**). Veja [Proteção de endereços internos](#proteção-de-endereços-internos-ssrf). |
 
 ---
 
 ## 3. Autenticação
+
+> Chaves, bloqueio de IP, proteção de endereços internos, HTTPS e problemas comuns, passo a passo:
+> **[guia de segurança](seguranca.md)**.
 
 Toda rota (menos `/health`; `/metrics` aceita também a `METRICS_KEY`) exige uma chave no cabeçalho **`apikey`**.
 
@@ -145,6 +151,19 @@ Toda rota (menos `/health`; `/metrics` aceita também a `METRICS_KEY`) exige uma
   `/send/text` não têm o ID no caminho).
 - A chave de cada conexão é guardada criptografada (e com hash para a conferência).
   Pode ser consultada depois por quem tem a chave global ou a própria chave.
+
+### Idioma das respostas
+
+A API própria responde em português por padrão. Mande `Accept-Language: en` (ou `en-US`)
+para receber o **checklist do diagnóstico**, os **motivos de status** do histórico e as
+**mensagens de erro** em inglês. Sem o cabeçalho, ou com `pt-BR`, nada muda. O painel web
+manda o cabeçalho com o idioma escolhido nele. A API compatível (formato Evolution Go)
+responde sempre em inglês, como a Evolution Go.
+
+```bash
+curl -H "apikey: $GLOBAL_API_KEY" -H "Accept-Language: en" http://localhost:8095/instances/nao-existe
+# {"error":"connection not found"}
+```
 
 ```bash
 curl -H "apikey: $GLOBAL_API_KEY" http://localhost:8095/instances
@@ -342,6 +361,12 @@ diagnóstico mostra os **40** mais recentes da conexão. Ou seja, a tela não cr
 | `GET /server/queues` | global | Filas do RabbitMQ: mensagens, consumidores, estado e o limite por fila. |
 | `DELETE /server/queues/{name}/messages` | global | Esvazia uma fila (apaga as mensagens prontas; a fila continua). |
 | `GET /server/mcp-audit` | global | Auditoria do MCP (90 dias); `limit` e `q` na query. |
+| `GET /server/security` | global | [Limite de tentativas](#limite-de-tentativas): regras, IPs que nunca são bloqueados, IPs bloqueados agora e o seu IP como o servidor vê. |
+| `PUT /server/security` | global | Troca `maxFailures` (0 = desligado), `blockSeconds` (60 a 604800), `allowIPs` e o [bloqueio de endereços internos](#proteção-de-endereços-internos-ssrf) (`outboundEnabled`, `outboundAllow`), na hora e sem reiniciar. |
+| `DELETE /server/security/blocked/{ip}` | global | Desbloqueia um IP na hora. |
+| `GET /server/mcp-key` | global | Se há [chave do MCP](#autenticação), desde quando e os 4 últimos caracteres (nunca a chave). |
+| `POST /server/mcp-key` | global | Gera ou troca a chave do MCP e a devolve **uma vez** (201); a anterior para de valer na hora. Sem reiniciar e sem afetar a API. |
+| `DELETE /server/mcp-key` | global | Revoga a chave do MCP (use se vazou). O MCP continua aceitando chaves de conexão. |
 | `POST /server/restart` | global | Reinicia o serviço (202; encerra com calma e o Docker sobe de novo). |
 | `PUT /server/settings` | global | Liga/desliga o MCP e o só leitura e troca o limite das filas, na hora e sem reiniciar. Campos ausentes ficam como estão. Ver [Limite das filas do RabbitMQ](#limite-das-filas-do-rabbitmq). |
 | `GET /logs` | global | Últimos registros (até 2.000 em memória), **sem senhas nem chaves**. Filtros na query: `instance` (nome ou ID), `level` (`debug`, `info`, `warn`, `error`), `q` (texto), `since` (`30m`, `2h` ou data RFC 3339), `limit` (até 1000). |
@@ -734,7 +759,9 @@ com o LID, e `LID` e `PhoneNumber` trazem o par (quando conhecido).
   - **Apagar a conexão apaga as filas dela** (veja `DELETE /instances/{id}`).
 - **Webhook** (`webhookUrl`): `POST` com `Content-Type: application/json` e
   `User-Agent: inova-conecta-go`, tempo limite de 10 s. Responda `2xx`; outra resposta
-  conta como falha. Redirecionamentos não são seguidos.
+  conta como falha. Redirecionamentos não são seguidos. Com a proteção de endereços internos ligada, webhook em endereço interno (mesma
+  máquina ou rede privada) só funciona se estiver liberado na aba **Segurança** (ou em `OUTBOUND_ALLOW_NETWORKS`)
+  (veja [Endereços internos bloqueados](#proteção-de-endereços-internos-ssrf)).
 - **Sem perda:** se o destino estiver fora, o evento vai para a fila de saída no
   PostgreSQL e é reenviado **na mesma ordem**, destino por destino, com espera
   crescente. É descartado só depois de 7 dias (RabbitMQ) ou 24 h (webhook).
@@ -885,6 +912,55 @@ mudança **de fato** (sem mudança, nada sai):
 - Webhook trocado: o aviso vai para o **novo**; webhook apagado: vai para o **antigo** (avisa que
   deixou de receber).
 
+### Limite de tentativas
+
+Toda chave errada (resposta `401` a um pedido que mandou chave) conta contra o IP do cliente: API própria, API
+compatível, MCP e `/metrics`. Quando um IP chega a **`maxFailures` chaves erradas em 1 minuto** (padrão **10**),
+ele fica **bloqueado por `blockSeconds`** (padrão **15 minutos**): toda chamada responde `429` com o cabeçalho
+`Retry-After`, mesmo com a chave certa. Pedido sem chave não conta.
+
+- **Configurar** no painel (aba **Segurança**) ou com `PUT /server/security`: o número de tentativas (0 desliga
+  o bloqueio) e o tempo de bloqueio (atalhos de 2 min, 10 min, 15 min e 1 hora, ou qualquer valor de 1 minuto a 7
+  dias). Fica no banco e vale na hora.
+- **Desbloquear** um IP na aba **Segurança** ou com `DELETE /server/security/blocked/{ip}` (ex.: o próprio sistema
+  estava com a chave antiga e foi bloqueado). Os bloqueios ficam em memória: reiniciar também limpa.
+- **Nunca bloquear** IPs de confiança (ex.: o servidor do sistema que usa a API): `allowIPs`, na mesma tela. O
+  painel mostra o seu IP como o servidor vê, com um botão para liberar.
+- O `/health` e os arquivos do painel continuam abrindo para um IP bloqueado; as chamadas à API dele ficam
+  bloqueadas. Se o seu próprio navegador for bloqueado, desbloqueie por outro IP ou espere o tempo passar.
+- **Atrás de um proxy** (HAProxy, Nginx, Caddy), configure `TRUSTED_PROXIES` com o IP dele. Senão todos os clientes
+  aparecem com o IP do proxy e um bloqueio pegaria todo mundo. Os cabeçalhos `X-Forwarded-For` / `X-Real-IP` só
+  valem quando a conexão vem desses proxies.
+
+### Proteção de endereços internos (SSRF)
+
+Alguns recursos fazem o **servidor** buscar um endereço que vem pela API: mídia por URL (`/send/media`,
+figurinha, imagens de botões e carrossel), prévia de link, foto de perfil e **webhook** (inclusive o
+**Testar webhook** e o item do diagnóstico). Com a proteção **ligada**, nenhum deles chega à **rede
+interna**: quem tem uma chave não consegue usar o servidor para ler serviços internos (ex.: o endereço de
+metadados da nuvem `169.254.169.254` ou a porta de administração do RabbitMQ) e mandar o conteúdo como
+mensagem.
+
+- **Desligada por padrão:** uma instalação nova vem com a proteção **desligada**, para tudo funcionar de
+  primeira (inclusive webhook na mesma máquina ou na rede privada). **Em produção, ligue**: painel, aba
+  **Segurança** > **Endereços internos (SSRF)** > **Ligar a proteção**, ou `PUT /server/security` com
+  `outboundEnabled: true`. `OUTBOUND_PROTECTION=true` já sobe ligada (valor inicial, enquanto nada foi
+  salvo no painel).
+- **Bloqueados quando ligada:** loopback (`127.0.0.0/8`, `::1`), redes privadas (`10/8`, `172.16/12`,
+  `192.168/16`, `fc00::/7`), link-local (`169.254/16`, `fe80::/10`), CGNAT (`100.64/10`), multicast,
+  faixas reservadas e de documentação, e NAT64.
+- **Como:** a conferência é feita no IP **já resolvido pelo DNS**, logo antes de cada conexão. Por isso
+  vale também para **cada redirecionamento** (cada um abre uma conexão nova) e para DNS que troca de IP
+  entre a consulta e a conexão. Variáveis `HTTP_PROXY` são ignoradas nessas buscas.
+- **Liberar um destino de confiança:** antes de ligar, libere o que precisa continuar alcançável, ex.: o
+  sistema que recebe o webhook na rede interna: painel (aba **Segurança** > **Endereços internos**) ou
+  `PUT /server/security` (`outboundAllow`). Vale **na hora, sem reiniciar**, e fica no banco.
+  `OUTBOUND_ALLOW_NETWORKS` só dá o valor inicial (enquanto nada foi salvo no painel); valor inválido nela
+  impede o serviço de subir, com a mensagem dizendo qual item está errado. Libere só o necessário.
+- **Quando algo é bloqueado:** o envio de mídia falha com `endereço interno bloqueado`, o evento do
+  webhook espera na fila de saída (o diagnóstico mostra **Endereço interno bloqueado** com o que fazer) e o
+  **Testar webhook** devolve a mesma mensagem.
+
 ### Limite das filas do RabbitMQ
 
 Se quem consome uma fila parar (ex.: o sistema fora do ar), as mensagens se acumulam no RabbitMQ
@@ -926,11 +1002,15 @@ aumentar o número.
 | `404` | Conexão não encontrada. |
 | `409` | Chave já usada por outra conexão; conexão não conectada ou não esperando pareamento (API própria). |
 | `413` | Mídia maior que `MEDIA_MAX_MB`. |
-| `500` | Falha no envio ou conexão sem sessão ativa (API compatível: `no active session found`). |
+| `429` | Chaves erradas demais deste IP: ele está [bloqueado por um tempo](#limite-de-tentativas) (cabeçalho `Retry-After` com os segundos que faltam). |
+| `500` | Falha no envio (API compatível: o texto real do erro da biblioteca de mensagens, ex.: `server returned error 479`), conexão sem sessão ativa (API compatível: `no active session found`) ou falha interna inesperada (mensagem genérica). |
 | `501` | Recurso não suportado (`/send/list`). |
 | `504` | Tempo esgotado. |
 
-Corpo do erro, nas duas APIs: `{"error": "mensagem"}`.
+Corpo do erro, nas duas APIs: `{"error": "mensagem"}`. Falha interna inesperada responde `500` com mensagem
+genérica (`erro interno`); o detalhe fica só no log do servidor. Exceção: falhas de **envio** de mensagem na
+API compatível (`/send/*`, reação, apagar, editar) devolvem o texto real do erro, como a Evolution Go. Na API própria, a mensagem segue o
+`Accept-Language` (veja [Idioma das respostas](#idioma-das-respostas)).
 
 ---
 
@@ -963,7 +1043,12 @@ Corpo do erro, nas duas APIs: `{"error": "mensagem"}`.
 
 Abra `http://<servidor>:8095/painel/` (a raiz `/` leva para lá). Navegação por abas no
 topo (**Início**, **Conexões**, **Logs**, **Servidor**, **Explorar API**, **Referência**) e um **menu da conta**
-(servidor, aparência clara/escura/sistema e sair).
+(servidor, aparência clara/escura/sistema, idioma e sair).
+
+**Idioma:** o painel está em **português do Brasil** e em **inglês**. A escolha fica na tela de
+entrada e no menu da conta (bandeira antes do nome); a tela troca na hora. Fica guardada no
+navegador; na primeira visita vale o idioma do navegador. O painel manda `Accept-Language` para a
+API, então o diagnóstico e as mensagens de erro também vêm nesse idioma.
 
 ### Painel em tempo real e versão nova
 
@@ -1008,8 +1093,9 @@ topo (**Início**, **Conexões**, **Logs**, **Servidor**, **Explorar API**, **Re
   histórico das últimas chamadas; copia o comando `curl`.
 - **Referência:** índice de rotas, explicação de cada uma (quem pode chamar, parâmetros,
   campos do corpo) e exemplos prontos em **cURL, JavaScript e Python** com a resposta;
-  o arquivo **OpenAPI** para baixar (`/painel/openapi.json`, importável no Swagger,
-  Postman ou Insomnia).
+  o arquivo **OpenAPI** para baixar, em inglês (`/painel/openapi.json`) ou em português
+  (`/painel/openapi.pt-BR.json`), importável no Swagger, Postman ou Insomnia. O painel
+  mostra o do idioma escolhido.
 
 Painel hospedado em **outro endereço**: libere esse endereço em `CORS_ORIGINS`.
 O painel usa só a API; tudo o que ele faz pode ser feito pela API.
@@ -1048,15 +1134,21 @@ Transporte: **Streamable HTTP**, sem sessão (cada chamada é independente).
 
 ### Autenticação
 
-A mesma chave da API, no cabeçalho `Authorization: Bearer <chave>` (ou `apikey`):
+No cabeçalho `Authorization: Bearer <chave>` (ou `apikey`):
 
-- **chave global:** a IA vê e opera todas as conexões;
+- **chave do MCP** (acesso total): chave **própria** do MCP, separada da chave global. Gere no
+  painel (aba **Servidor** > **Chave do MCP**) ou com `POST /server/mcp-key`; começa com `icmcp_` e
+  aparece **uma única vez**. Se vazar (ex.: colada numa conversa com uma IA), revogue ou gere outra:
+  ela para de valer na hora, **sem reiniciar e sem afetar a API**. No banco fica só o hash.
 - **chave de uma conexão:** a IA só enxerga e opera aquela conexão (bom para dar acesso
   limitado). Ferramentas do servidor inteiro (status, fila de saída, criar) são recusadas.
+- **A chave global NÃO vale no MCP** (`401` com a mensagem para usar a chave do MCP). Assim a chave
+  que controla tudo fica fora das conversas com IA.
 
-As ferramentas chamam a própria API por dentro, com a chave de quem usa: valem as mesmas
-validações e limites. **Chaves nunca aparecem nas respostas** (`"token": "***"`), e os
-logs já saem sem segredos.
+As ferramentas chamam a própria API por dentro: com a chave da conexão, usando ela; com a chave do
+MCP, usando a chave global, que nunca sai do servidor. Valem as mesmas validações e limites.
+**Chaves nunca aparecem nas respostas** (`"token": "***"`), e os logs já saem sem segredos. A
+auditoria registra quem chamou como `chave do MCP` ou `chave da conexão <nome>`.
 
 ### Conectar o Claude
 
@@ -1064,7 +1156,7 @@ Claude Code (linha de comando):
 
 ```bash
 claude mcp add --transport http inova-conecta https://api.seudominio.com/mcp \
-  --header "Authorization: Bearer <SUA_CHAVE>"
+  --header "Authorization: Bearer <CHAVE_DO_MCP>"
 ```
 
 Ou no arquivo `.mcp.json` do projeto (guarde a chave numa variável de ambiente, nunca no arquivo):
@@ -1075,7 +1167,7 @@ Ou no arquivo `.mcp.json` do projeto (guarde a chave numa variável de ambiente,
     "inova-conecta": {
       "type": "http",
       "url": "https://api.seudominio.com/mcp",
-      "headers": { "Authorization": "Bearer ${INOVA_CONECTA_CHAVE}" }
+      "headers": { "Authorization": "Bearer ${INOVA_CONECTA_MCP_CHAVE}" }
     }
   }
 }

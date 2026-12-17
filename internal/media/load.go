@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"inova-conecta-go/internal/netguard"
 )
 
 // ErrTooLarge: o arquivo passou do limite configurado (MEDIA_MAX_MB).
@@ -24,7 +26,7 @@ type Loader struct {
 }
 
 func NewLoader(maxBytes int64) *Loader {
-	return &Loader{max: maxBytes, client: &http.Client{Timeout: 90 * time.Second}}
+	return &Loader{max: maxBytes, client: netguard.Client(90*time.Second, true)} // só internet pública (SSRF)
 }
 
 // Max é o limite de tamanho em bytes.

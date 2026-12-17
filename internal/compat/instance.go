@@ -355,6 +355,26 @@ func (h *Handler) failErr(w http.ResponseWriter, err error) {
 	case errors.Is(err, context.DeadlineExceeded):
 		fail(w, http.StatusGatewayTimeout, "timeout")
 	default:
+		// O detalhe (banco, sistema, WhatsApp) fica só no log.
+		h.log.Error("erro na requisição (API compatível)", "erro", err)
+		fail(w, http.StatusInternalServerError, "internal error")
+	}
+}
+
+// failSend é o failErr das falhas de ENVIO de mensagem (/send/*, reação,
+// apagar, editar, envio da figurinha): devolve o texto real do erro da
+// biblioteca do WhatsApp (ex.: "server returned error 479"), como a Evolution
+// Go, porque ajuda quem integra a entender por que a mensagem não saiu. Os
+// casos conhecidos (sem sessão, tempo esgotado...) seguem o failErr; os demais
+// erros 500 da API continuam genéricos.
+func (h *Handler) failSend(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, instances.ErrNotFound), errors.Is(err, instances.ErrTokenTaken),
+		errors.Is(err, session.ErrNotConnected), errors.Is(err, session.ErrInvalidPhone),
+		errors.Is(err, session.ErrNotPairing), errors.Is(err, context.DeadlineExceeded):
+		h.failErr(w, err)
+	default:
+		h.log.Warn("falha ao enviar mensagem (API compatível)", "erro", err)
 		fail(w, http.StatusInternalServerError, err.Error())
 	}
 }

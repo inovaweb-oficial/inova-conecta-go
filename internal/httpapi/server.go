@@ -19,6 +19,7 @@ import (
 
 	qrcode "github.com/skip2/go-qrcode"
 
+	"inova-conecta-go/internal/authguard"
 	"inova-conecta-go/internal/instances"
 	"inova-conecta-go/internal/live"
 	"inova-conecta-go/internal/logbuf"
@@ -42,11 +43,14 @@ type Server struct {
 	dispatcher *outbound.Dispatcher
 	info       Info
 	flags      *serverconf.Flags
-	limiter    *queuelimit.Limiter
-	audit      *mcpaudit.Store
-	live       *live.Hub
-	restart    func()
-	metricsKey string // chave só para GET /metrics (opcional)
+	guard      *authguard.Guard // limite de tentativas com chave errada
+	// trustedProxies: há TRUSTED_PROXIES (o IP real vem dos cabeçalhos do proxy).
+	trustedProxies bool
+	limiter        *queuelimit.Limiter
+	audit          *mcpaudit.Store
+	live           *live.Hub
+	restart        func()
+	metricsKey     string // chave só para GET /metrics (opcional)
 }
 
 // AllowOrigins libera chamadas do navegador vindas desses endereços (ex.: o
@@ -118,7 +122,7 @@ func (s *Server) Handler(extra ...func(*http.ServeMux)) http.Handler {
 	route("POST /instances/{id}/send/text", instanceOK, s.sendText)
 	s.registerObservability(route)
 
-	return s.withCORS(s.recoverer(mux))
+	return s.withCORS(withLang(s.withGuard(s.recoverer(mux))))
 }
 
 func (s *Server) auth(a access, next http.HandlerFunc) http.Handler {
@@ -509,8 +513,9 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, context.DeadlineExceeded):
 		writeError(w, http.StatusGatewayTimeout, "tempo esgotado")
 	default:
+		// O detalhe (banco, sistema) fica só no log: o cliente recebe a mensagem genérica.
 		s.log.Error("erro na requisição", "erro", err)
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeError(w, http.StatusInternalServerError, "erro interno")
 	}
 }
 
@@ -530,5 +535,8 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {
+	if isEnglish(w) {
+		msg = translateError(msg)
+	}
 	writeJSON(w, status, map[string]string{"error": msg})
 }

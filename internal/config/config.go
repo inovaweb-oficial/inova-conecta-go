@@ -65,11 +65,23 @@ type Config struct {
 	// API de administração do RabbitMQ (política do limite). Vazio: mesmo host
 	// e usuário do AMQP_URL, porta 15672.
 	RabbitMQManagementURL string
+	// Redes internas que o servidor pode buscar (webhook, mídia por URL, prévia
+	// de link, foto): CIDRs ou IPs separados por vírgula. Vazio: só internet pública.
+	OutboundAllowNetworks string
+	// Valor inicial da proteção de endereços internos (SSRF). Padrão: desligada;
+	// depois quem manda é o painel (aba Segurança).
+	OutboundProtection bool
+	// Proxies de confiança na frente do serviço (HAProxy, Nginx...): CIDRs ou IPs.
+	// Só deles o IP real do cliente é lido de X-Forwarded-For / X-Real-IP.
+	TrustedProxies string
 }
 
 // MaxQRCodes é o teto de QR codes por pareamento: depois do 4º sem leitura, a
 // conexão para (status qr_expired) e só volta com um novo pedido de conexão.
 const MaxQRCodes = 4
+
+// MinGlobalKeyLength é o tamanho mínimo da GLOBAL_API_KEY.
+const MinGlobalKeyLength = 32
 
 func Load() (Config, error) {
 	loadDotEnv(".env")
@@ -94,6 +106,9 @@ func Load() (Config, error) {
 		LogFormat:             strings.ToLower(env("LOG_FORMAT", "text")),
 		MetricsKey:            os.Getenv("METRICS_KEY"),
 		RabbitMQManagementURL: os.Getenv("RABBITMQ_MANAGEMENT_URL"),
+		OutboundAllowNetworks: os.Getenv("OUTBOUND_ALLOW_NETWORKS"),
+		OutboundProtection:    strings.ToLower(env("OUTBOUND_PROTECTION", "false")) == "true",
+		TrustedProxies:        os.Getenv("TRUSTED_PROXIES"),
 	}
 	if c.QueueNaming != "classic" && c.QueueNaming != "descriptive" {
 		return c, errors.New(`QUEUE_NAMING precisa ser "classic" ou "descriptive"`)
@@ -133,8 +148,10 @@ func Load() (Config, error) {
 	if c.DatabaseURL == "" {
 		return c, errors.New("DATABASE_URL é obrigatória")
 	}
-	if len(c.GlobalAPIKey) < 16 {
-		return c, errors.New("GLOBAL_API_KEY é obrigatória e precisa ter pelo menos 16 caracteres")
+	// 32 caracteres: a chave que abre tudo precisa resistir a chute (gere com
+	// openssl rand -hex 32, que dá 64).
+	if len(c.GlobalAPIKey) < MinGlobalKeyLength {
+		return c, fmt.Errorf("GLOBAL_API_KEY é obrigatória e precisa ter pelo menos %d caracteres (gere com: openssl rand -hex 32)", MinGlobalKeyLength)
 	}
 	if c.QRMaxCodes < 1 {
 		return c, errors.New("QR_MAX_CODES precisa ser 1 ou mais")

@@ -16,6 +16,7 @@
 
 **[Instalação com Docker](docs/pt-BR/docker.md)** ·
 **[Documentação](docs/pt-BR/api.md)** ·
+**[Segurança](docs/pt-BR/seguranca.md)** ·
 **[Comunidade](https://github.com/inovaweb-oficial/inova-conecta-go/issues)** ·
 **[Suporte](mailto:suporte@inovaweb.com.br)** ·
 **[Apoie ❤️](https://github.com/sponsors/ddgrique)**
@@ -65,7 +66,9 @@ O projeto é gratuito e de código aberto, sob a licença **GPL-3.0**.
 ### Painel, IA e operação
 - **Painel web embutido** em `/painel/`: conexões, QR na tela, eventos explicados, logs, diagnóstico, **Referência** da API e **Explorador** para testar rotas.
 - O painel se atualiza **em tempo real** (SSE) e uma versão nova aparece sozinha, sem Shift+F5.
-- **Servidor MCP** em `/mcp`: a sua IA opera e diagnostica o serviço à distância (conexões, filas do RabbitMQ, CPU/memória/disco, configurações, reinício), em modo só leitura ou completo. As ações destrutivas pedem confirmação **na própria conversa**, e tudo o que a IA faz fica registrado por 90 dias.
+- **Servidor MCP** em `/mcp`: a sua IA opera e diagnostica o serviço à distância (conexões, filas do RabbitMQ, CPU/memória/disco, configurações, reinício), em modo só leitura ou completo, com **chave própria** (revogável no painel sem reiniciar; a chave global não vale no MCP). As ações destrutivas pedem confirmação **na própria conversa**, e tudo o que a IA faz fica registrado por 90 dias.
+- **Aba Segurança**: limite de tentativas com bloqueio de IP (tentativas e tempo de bloqueio configuráveis, botão de desbloquear, IPs que nunca bloqueiam) e proteção contra endereços internos (SSRF), desligada por padrão e recomendada em produção, com as redes liberadas trocadas sem reiniciar.
+- Painel em **português do Brasil** e em **inglês**.
 - **Docker Compose** de produção com Postgres e RabbitMQ, `/health`, métricas no formato do **Prometheus** e logs em JSON.
 
 ### Estabilidade
@@ -82,14 +85,16 @@ Partimos de problemas reais e recorrentes de APIs do mesmo tipo. Por isso o serv
 
 <table>
 <tr>
-<td width="50%"><img src="docs/assets/screenshots/home.png" alt="Início"><p align="center"><sub><strong>Início</strong>: conexões por status e resumo do servidor</sub></p></td>
-<td width="50%"><img src="docs/assets/screenshots/connections.png" alt="Conexões"><p align="center"><sub><strong>Conexões</strong>: lista com busca e filtros, e os detalhes de cada conexão</sub></p></td>
+<td width="50%"><img src="docs/assets/screenshots/home.pt-BR.png" alt="Início"><p align="center"><sub><strong>Início</strong>: conexões por status e resumo do servidor</sub></p></td>
+<td width="50%"><img src="docs/assets/screenshots/connections.pt-BR.png" alt="Conexões"><p align="center"><sub><strong>Conexões</strong>: lista com busca e filtros, e os detalhes de cada conexão</sub></p></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/assets/screenshots/server.png" alt="Servidor"><p align="center"><sub><strong>Servidor</strong>: MCP para IA, limite das filas do RabbitMQ e registro das ações da IA</sub></p></td>
-<td width="50%" valign="middle">O painel vem embutido no binário em <code>/painel/</code>. Também tem <strong>Logs</strong>, o <strong>Explorador</strong> da API e a <strong>Referência</strong>. Guia completo em <a href="docs/pt-BR/painel.md">docs/pt-BR/painel.md</a>.<br><br><sub>Telas com dados de demonstração.</sub></td>
+<td width="50%"><img src="docs/assets/screenshots/server.pt-BR.png" alt="Servidor"><p align="center"><sub><strong>Servidor</strong>: MCP com chave própria, limite das filas do RabbitMQ e registro das ações da IA</sub></p></td>
+<td width="50%"><img src="docs/assets/screenshots/security.pt-BR.png" alt="Segurança"><p align="center"><sub><strong>Segurança</strong>: IPs bloqueados com desbloquear, regra de bloqueio e proteção de endereços internos</sub></p></td>
 </tr>
 </table>
+
+O painel vem embutido no binário em `/painel/`, em **português do Brasil** e em **inglês** (bandeiras na tela de entrada e no menu da conta). Também tem **Logs**, o **Explorador** da API e a **Referência**. Guia completo em [docs/pt-BR/painel.md](docs/pt-BR/painel.md). <sub>Telas com dados de demonstração.</sub>
 
 ## Começo rápido
 
@@ -140,7 +145,7 @@ Variáveis principais (a lista completa e os valores padrão estão em [docs/api
 | Variável | Para que serve |
 |---|---|
 | `DATABASE_URL` | Postgres (cadastro das conexões e chaves de sessão) |
-| `GLOBAL_API_KEY` | Chave global: acesso total à API e ao painel |
+| `GLOBAL_API_KEY` | Chave global: acesso total à API e ao painel. **Mínimo de 32 caracteres** (`openssl rand -hex 32`); não vale no MCP |
 | `TOKEN_ENCRYPTION_KEY` | Criptografa a chave de cada conexão no banco (não troque depois de usar) |
 | `AMQP_URL` | RabbitMQ (opcional). Sem ele, os eventos vão só por webhook |
 | `QUEUE_MAX_LENGTH` | Limite inicial de mensagens por fila do RabbitMQ (0 = sem limite); depois se troca pelo painel, aba **Servidor** |
@@ -149,9 +154,12 @@ Variáveis principais (a lista completa e os valores padrão estão em [docs/api
 | `DEVICE_NAME` | Nome que aparece em "Aparelhos conectados" |
 | `FFMPEG_PATH` | ffmpeg para áudio de voz, figurinha e prévia de vídeo (a imagem Docker já traz) |
 | `PANEL_ENABLED`, `MCP_ENABLED`, `MCP_READONLY` | Painel web e servidor MCP |
+| `TRUSTED_PROXIES` | IP do proxy reverso na frente (HAProxy, Nginx, Caddy), para o serviço ver o IP real de cada cliente |
+| `OUTBOUND_PROTECTION` | Estado inicial da proteção de endereços internos (SSRF): `false` por padrão; ligue no painel, aba **Segurança** (recomendado em produção) |
+| `OUTBOUND_ALLOW_NETWORKS` | Lista inicial de redes internas que o serviço pode chamar quando a proteção está ligada (ex.: webhook na mesma rede); depois se troca pelo painel |
 | `CORS_ORIGINS`, `METRICS_KEY`, `LOG_LEVEL`, `LOG_FORMAT` | Origens do navegador, chave do `/metrics` e logs |
 
-**Chaves de acesso:** cabeçalho `apikey: <chave>` (ou `Authorization: Bearer <chave>`). A **chave global** abre tudo; a **chave da conexão** abre só aquela conexão.
+**Chaves de acesso:** cabeçalho `apikey: <chave>` (ou `Authorization: Bearer <chave>`). A **chave global** abre tudo, menos o MCP; a **chave da conexão** abre só aquela conexão; o MCP usa a **chave do MCP**, gerada no painel. Chaves erradas demais bloqueiam o IP por um tempo (`429`). Tudo sobre chaves, bloqueio, HTTPS e problemas comuns está no **[guia de segurança](docs/pt-BR/seguranca.md)**.
 
 ## Rotas principais
 
@@ -219,6 +227,12 @@ Toda contribuição é feita sob a licença GPL-3.0 do projeto.
 - Nada de segredos no repositório: o `.env` é ignorado, e o `.env.example` serve de modelo.
 - Os logs não registram o conteúdo das mensagens.
 - As chaves das conexões ficam no banco como hash e como cópia criptografada (AES-256-GCM).
+- Proteção de endereços internos (SSRF): ligada no painel (aba **Segurança**), as URLs mandadas pela API (mídia, prévia de link, webhook) nunca chegam à rede interna, salvo as redes que você liberar. Vem **desligada** numa instalação nova para tudo funcionar de primeira; **ligue em produção**.
+- O MCP tem chave própria, separada da chave global, que pode ser revogada sem reiniciar.
+- Chaves erradas demais bloqueiam o IP por um tempo (configurável no painel, aba **Segurança**, com botão de desbloquear).
+- A chave global precisa de pelo menos 32 caracteres; erros inesperados nunca mostram detalhes internos; o painel é servido com cabeçalhos de segurança.
+- Para HTTPS, coloque um proxy reverso na frente: veja [producao.md](docs/pt-BR/producao.md#https-com-proxy-reverso).
+- Guia completo, com lista para produção e problemas e soluções: **[docs/pt-BR/seguranca.md](docs/pt-BR/seguranca.md)**. O que mudou em cada versão: [CHANGELOG.md](CHANGELOG.md) (em inglês).
 
 ## Comunidade
 

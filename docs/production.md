@@ -11,13 +11,14 @@ switch from Evolution Go to Inova Conecta Go.
 
 1. [What runs](#what-runs)
 2. [Install](#install)
-3. [Firewall](#firewall)
-4. [Update the version](#update-the-version)
-5. [Backup and restore](#backup-and-restore)
-6. [Metrics](#metrics)
-7. [Logs](#logs)
-8. [Memory and CPU](#memory-and-cpu)
-9. [Switching from Evolution Go](#switching-from-evolution-go)
+3. [HTTPS with a reverse proxy](#https-with-a-reverse-proxy)
+4. [Firewall](#firewall)
+5. [Update the version](#update-the-version)
+6. [Backup and restore](#backup-and-restore)
+7. [Metrics](#metrics)
+8. [Logs](#logs)
+9. [Memory and CPU](#memory-and-cpu)
+10. [Switching from Evolution Go](#switching-from-evolution-go)
 
 ---
 
@@ -77,7 +78,110 @@ RabbitMQ's first start takes about 40 s; the service waits for it. The database 
 created automatically. The panel is at `http://<server>:8095/painel/` (sign in with the URL
 and the `GLOBAL_API_KEY`).
 
-For HTTPS, put a proxy in front (nginx, Caddy, HAProxy) pointing to the service port.
+For HTTPS, put a proxy in front (nginx, Caddy, HAProxy) pointing to the service port. See
+[HTTPS with a reverse proxy](#https-with-a-reverse-proxy).
+
+## HTTPS with a reverse proxy
+
+The service always serves plain HTTP on its own port (default `8095`), the same pattern as
+Evolution Go. The Compose does not change. HTTPS is the job of a reverse proxy in front,
+which holds the certificate and forwards to `127.0.0.1:8095`.
+
+> [!WARNING]
+> In production, port `8095` must **not** be reachable from the internet without HTTPS.
+> The panel login and every API call send the key in a header: over plain HTTP anyone on
+> the way can read it. Do one of the two:
+>
+> - **Proxy on the same machine:** set `CONECTA_BIND=127.0.0.1` in `deploy/.env` and run
+>   `docker compose up -d` again. The port then answers only locally, to the proxy.
+> - **Proxy on another machine:** allow `8095` in the firewall **only** for the proxy's IP
+>   (see [Firewall](#firewall)).
+
+Before starting: point the domain to the server (an **A** record in your DNS) and open
+ports `80` and `443`. The examples use `api.example.com`; use your own domain.
+
+### Option A: Caddy (automatic certificate)
+
+Caddy gets and renews the Let's Encrypt certificate on its own. Complete `Caddyfile`:
+
+```caddyfile
+api.example.com {
+    reverse_proxy 127.0.0.1:8095
+}
+```
+
+Run it:
+
+```bash
+apt-get install -y caddy
+# save the block above in /etc/caddy/Caddyfile
+systemctl reload caddy
+```
+
+Caddy already passes the real-time channel (SSE), long requests and large uploads with no
+extra setup.
+
+### Option B: Nginx + Certbot
+
+Complete server block, e.g. `/etc/nginx/sites-available/inova-conecta`:
+
+```nginx
+server {
+    listen 80;
+    server_name api.example.com;
+
+    # media uploads up to 100 MB
+    client_max_body_size 110m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8095;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+
+    # real-time panel channel (Server-Sent Events)
+    location /server/events {
+        proxy_pass http://127.0.0.1:8095;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+    }
+}
+```
+
+Enable it and get the certificate (Certbot adds the `443` part and the renewal):
+
+```bash
+apt-get install -y nginx certbot python3-certbot-nginx
+ln -s /etc/nginx/sites-available/inova-conecta /etc/nginx/sites-enabled/
+nginx -t && systemctl reload nginx
+certbot --nginx -d api.example.com
+```
+
+### Traefik
+
+With Traefik, put labels on the service in a Compose override of your own (the official
+Compose stays as is): a router with ``Host(`api.example.com`)``, `entrypoints=websecure`,
+`tls.certresolver=<your resolver>` and `loadbalancer.server.port=8095`. SSE works with no
+extra setup.
+
+### After HTTPS
+
+- Open the panel at `https://api.example.com/painel/` and sign in with that address.
+- Point the consuming system (and the MCP client) to `https://api.example.com`.
+- Panel hosted on **another domain**: allow it in `CORS_ORIGINS`.
+- If the proxy is on another machine or network, set `TRUSTED_PROXIES` with its IP so the
+  service sees the real client IP (see [docs/api.md, Configuration](api.md#2-configuration)).
+  The failed-attempt limit uses that IP.
 
 ## Firewall
 
@@ -234,6 +338,14 @@ For the consuming system, switching means changing **address, global key and Rab
 **Queue names:** the default is `descriptive` (`<company>.<connection>.<id>.<event>`). If
 the consumer only reads the Evolution Go format (`<id>.<event>`), use
 `QUEUE_NAMING=classic`.
+
+**Webhook on the internal network:** if the consuming system receives the webhook on the same
+machine or a private network (e.g. `http://10.0.0.12:8090/...`), it works with the default settings (the internal
+address protection comes off). In production, **turn the protection on** in the panel, **Security** tab >
+**Internal addresses**, after allowing that IP or network there (takes effect without restarting;
+`OUTBOUND_PROTECTION` and `OUTBOUND_ALLOW_NETWORKS` can give the initial values). With the protection on and
+the IP not allowed, the webhook is blocked as an internal address and the events wait in the outbox. Also add the consuming system's IP to **IPs that are never blocked**, so a
+wrong key during the switch does not block it. See the [security guide](security.md).
 
 ### Before you start
 

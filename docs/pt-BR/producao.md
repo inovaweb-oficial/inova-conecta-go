@@ -11,13 +11,14 @@ bem e como trocar a Evolution Go pelo Inova Conecta Go.
 
 1. [O que sobe](#o-que-sobe)
 2. [Instalar](#instalar)
-3. [Firewall](#firewall)
-4. [Atualizar a versão](#atualizar-a-versão)
-5. [Backup e restauração](#backup-e-restauração)
-6. [Métricas](#métricas)
-7. [Logs](#logs)
-8. [Memória e CPU](#memória-e-cpu)
-9. [Trocar a Evolution Go pelo Inova Conecta Go](#trocar-a-evolution-go-pelo-inova-conecta-go)
+3. [HTTPS com proxy reverso](#https-com-proxy-reverso)
+4. [Firewall](#firewall)
+5. [Atualizar a versão](#atualizar-a-versão)
+6. [Backup e restauração](#backup-e-restauração)
+7. [Métricas](#métricas)
+8. [Logs](#logs)
+9. [Memória e CPU](#memória-e-cpu)
+10. [Trocar a Evolution Go pelo Inova Conecta Go](#trocar-a-evolution-go-pelo-inova-conecta-go)
 
 ---
 
@@ -79,7 +80,110 @@ As tabelas do banco são criadas sozinhas. O painel fica em
 `http://<servidor>:8095/painel/` (entre com a URL e a `GLOBAL_API_KEY`).
 
 Para HTTPS, coloque um proxy na frente (nginx, Caddy, HAProxy) apontando para a
-porta do serviço.
+porta do serviço. Veja [HTTPS com proxy reverso](#https-com-proxy-reverso).
+
+## HTTPS com proxy reverso
+
+O serviço sempre atende em HTTP simples na própria porta (padrão `8095`), no mesmo
+padrão da Evolution Go. O Compose não muda. O HTTPS fica com um proxy reverso na
+frente, que guarda o certificado e repassa para `127.0.0.1:8095`.
+
+> [!WARNING]
+> Em produção, a porta `8095` **não** pode ficar acessível pela internet sem HTTPS.
+> O login do painel e toda chamada da API mandam a chave no cabeçalho: em HTTP simples,
+> qualquer um no caminho consegue ler. Faça uma das duas:
+>
+> - **Proxy na mesma máquina:** coloque `CONECTA_BIND=127.0.0.1` no `deploy/.env` e rode
+>   `docker compose up -d` de novo. A porta passa a responder só localmente, para o proxy.
+> - **Proxy em outra máquina:** libere a `8095` no firewall **só** para o IP do proxy
+>   (veja [Firewall](#firewall)).
+
+Antes de começar: aponte o domínio para o servidor (registro **A** no seu DNS) e libere
+as portas `80` e `443`. Os exemplos usam `api.seudominio.com`; troque pelo seu domínio.
+
+### Opção A: Caddy (certificado automático)
+
+O Caddy tira e renova sozinho o certificado do Let's Encrypt. `Caddyfile` completo:
+
+```caddyfile
+api.seudominio.com {
+    reverse_proxy 127.0.0.1:8095
+}
+```
+
+Para rodar:
+
+```bash
+apt-get install -y caddy
+# salve o bloco acima em /etc/caddy/Caddyfile
+systemctl reload caddy
+```
+
+O Caddy já repassa o canal em tempo real (SSE), as requisições demoradas e os envios
+grandes sem ajuste nenhum.
+
+### Opção B: Nginx + Certbot
+
+Bloco completo, por exemplo em `/etc/nginx/sites-available/inova-conecta`:
+
+```nginx
+server {
+    listen 80;
+    server_name api.seudominio.com;
+
+    # envio de mídia de até 100 MB
+    client_max_body_size 110m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8095;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+
+    # canal em tempo real do painel (Server-Sent Events)
+    location /server/events {
+        proxy_pass http://127.0.0.1:8095;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+    }
+}
+```
+
+Ative e tire o certificado (o Certbot acrescenta a parte da `443` e a renovação):
+
+```bash
+apt-get install -y nginx certbot python3-certbot-nginx
+ln -s /etc/nginx/sites-available/inova-conecta /etc/nginx/sites-enabled/
+nginx -t && systemctl reload nginx
+certbot --nginx -d api.seudominio.com
+```
+
+### Traefik
+
+Com o Traefik, coloque labels no serviço num Compose complementar seu (o Compose oficial
+fica como está): um router com ``Host(`api.seudominio.com`)``, `entrypoints=websecure`,
+`tls.certresolver=<seu resolver>` e `loadbalancer.server.port=8095`. O SSE funciona sem
+ajuste.
+
+### Depois do HTTPS
+
+- Abra o painel em `https://api.seudominio.com/painel/` e entre com esse endereço.
+- Aponte o sistema consumidor (e o cliente MCP) para `https://api.seudominio.com`.
+- Painel hospedado em **outro domínio**: libere esse domínio em `CORS_ORIGINS`.
+- Se o proxy estiver em outra máquina ou rede, preencha `TRUSTED_PROXIES` com o IP dele
+  para o serviço enxergar o IP real do cliente (veja
+  [docs/api.md, Configuração](api.md#2-configuração)). O limite de tentativas erradas usa
+  esse IP.
 
 ## Firewall
 
@@ -240,6 +344,14 @@ Se o consumidor só lê o formato da Evolution Go (`<id>.<evento>`), use
 `QUEUE_NAMING=classic`. No caso do InovaWeb, o braço lê os dois formatos a partir
 da versão com a leitura dupla: **essa versão do braço precisa estar em produção antes**
 de ligar o Inova Conecta Go com `descriptive`.
+
+**Webhook na rede interna:** se o sistema consumidor recebe o webhook na mesma máquina ou numa
+rede privada (ex.: o braço do InovaWeb em `http://10.0.0.12:8090/...`), funciona com a configuração padrão (a proteção de
+endereços internos vem desligada). Em produção, **ligue a proteção** no painel, aba **Segurança** >
+**Endereços internos**, depois de liberar esse IP ou rede lá (vale sem reiniciar; `OUTBOUND_PROTECTION` e
+`OUTBOUND_ALLOW_NETWORKS` podem dar os valores iniciais). Com a proteção ligada e o IP não liberado, o
+webhook é bloqueado como endereço interno e os eventos ficam esperando na fila de saída. Inclua também o IP do sistema consumidor em **IPs que nunca são bloqueados**,
+para uma chave errada durante a troca não bloqueá-lo. Veja o [guia de segurança](seguranca.md).
 
 ### O que saber antes
 

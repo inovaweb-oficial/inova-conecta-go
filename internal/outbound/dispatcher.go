@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"inova-conecta-go/internal/metrics"
+	"inova-conecta-go/internal/netguard"
 )
 
 type Target string
@@ -58,11 +59,9 @@ func NewDispatcher(db *sql.DB, rabbit *Rabbit, log *slog.Logger) *Dispatcher {
 		db:     db,
 		rabbit: rabbit,
 		log:    log,
-		http: &http.Client{
-			Timeout: 10 * time.Second,
-			// Webhook não segue redirecionamento (evita mandar o evento para outro lugar).
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
+		// Webhook não segue redirecionamento (evita mandar o evento para outro lugar)
+		// nem fala com a rede interna, salvo as redes liberadas (netguard).
+		http:        netguard.Client(10*time.Second, false),
 		pending:     map[string]int{},
 		wake:        make(chan struct{}, 1),
 		knownQueues: map[string]bool{},

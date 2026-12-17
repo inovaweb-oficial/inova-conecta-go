@@ -3,7 +3,7 @@
   "info": {
     "title": "Inova Conecta Go",
     "version": "1.0.0",
-    "description": "API de conexões de WhatsApp (aparelho conectado). Duas APIs no mesmo servidor: a própria (/instances) e a compatível com o formato da Evolution Go (/instance, /send, /message, /user). Guia completo: docs/api.md.",
+    "description": "Messaging connections API (linked device). Two APIs on the same server: the native one (/instances) and the one compatible with the Evolution Go format (/instance, /send, /message, /user). Key in the apikey header: the global key opens everything (except MCP, which uses the MCP key), a connection key only that connection. Too many wrong keys block the IP for a while (429 with Retry-After). Unexpected internal errors answer 500 with a generic message; a message send failure (/send routes, react, delete, edit) answers 500 with the real error text. Full guide: docs/api.md; security: docs/security.md.",
     "license": {
       "name": "GPL-3.0-only",
       "url": "https://www.gnu.org/licenses/gpl-3.0.html"
@@ -12,7 +12,7 @@
   "servers": [
     {
       "url": "/",
-      "description": "Este servidor"
+      "description": "This server"
     }
   ],
   "components": {
@@ -21,57 +21,57 @@
         "type": "apiKey",
         "in": "header",
         "name": "apikey",
-        "description": "GLOBAL_API_KEY do servidor (acesso total)."
+        "description": "The server's GLOBAL_API_KEY (full access)."
       },
       "chaveConexao": {
         "type": "apiKey",
         "in": "header",
         "name": "apikey",
-        "description": "Chave de uma conexão (acesso só a ela)."
+        "description": "A connection key (access to that connection only)."
       }
     }
   },
   "tags": [
     {
-      "name": "Sistema"
+      "name": "System"
     },
     {
-      "name": "Conexões",
-      "description": "API própria: criar, conectar e configurar conexões."
+      "name": "Connections",
+      "description": "Native API: create, connect and configure connections."
     },
     {
-      "name": "Diagnóstico",
-      "description": "Logs, histórico, fila de saída, status do servidor e testes."
+      "name": "Diagnostics",
+      "description": "Logs, history, outbox, server status and tests."
     },
     {
-      "name": "Instância (formato Evolution Go)",
-      "description": "Mesmos caminhos e respostas da Evolution Go."
+      "name": "Instance (Evolution Go format)",
+      "description": "Same paths and responses as Evolution Go."
     },
     {
-      "name": "Envio",
-      "description": "Rotas /send no formato da Evolution Go (chave da conexão)."
+      "name": "Sending",
+      "description": "/send routes in the Evolution Go format (connection key)."
     },
     {
-      "name": "Mensagens"
+      "name": "Messages"
     },
     {
-      "name": "Usuário"
+      "name": "User"
     }
   ],
   "paths": {
     "/health": {
       "get": {
         "tags": [
-          "Sistema"
+          "System"
         ],
-        "summary": "Saúde, versão e banco",
-        "description": "200 quando o serviço e o banco respondem; 503 se o banco não responder em 2 s (healthcheck do Docker). panel = arquivo principal do painel embutido: o painel aberto compara com o seu e, se mudou, se atualiza sozinho (versão nova sem Shift+F5).",
+        "summary": "Health, version and database",
+        "description": "200 when the service and the database answer; 503 if the database does not answer within 2 s (Docker healthcheck). panel = main file of the embedded panel: an open panel compares it with its own and, if it changed, refreshes on its own (new version without Shift+F5).",
         "x-auth": "nenhuma",
         "security": [],
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -84,11 +84,11 @@
             }
           },
           "4XX": {
-            "description": "Erro",
+            "description": "Error",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "message"
                 }
               }
             }
@@ -99,10 +99,10 @@
     "/metrics": {
       "get": {
         "tags": [
-          "Sistema"
+          "System"
         ],
-        "summary": "Métricas (Prometheus)",
-        "description": "Texto no formato do Prometheus: conexões por status e no ar, RabbitMQ, eventos parados, eventos publicados, entregas, mensagens enviadas, quedas, memória. Aceita também a METRICS_KEY (só abre esta rota).",
+        "summary": "Metrics (Prometheus)",
+        "description": "Prometheus text format: connections by status and online, RabbitMQ, pending events, published events, deliveries, sent messages, drops, memory. Also accepts METRICS_KEY (opens only this route).",
         "x-auth": "global",
         "security": [
           {
@@ -112,14 +112,24 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso"
+            "description": "Success"
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -130,10 +140,10 @@
     "/instances": {
       "post": {
         "tags": [
-          "Conexões"
+          "Connections"
         ],
-        "summary": "Criar conexão",
-        "description": "Cria uma conexão. `token` vazio gera uma chave. A chave só aparece nesta resposta (e em GET /instances/{id}/token).",
+        "summary": "Create connection",
+        "description": "Creates a connection. An empty `token` generates a key. The key only appears in this response (and in GET /instances/{id}/token).",
         "x-auth": "global",
         "security": [
           {
@@ -143,26 +153,36 @@
         "parameters": [],
         "responses": {
           "201": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
                   "instance": {
                     "id": "9ce35207-...",
-                    "name": "comercial",
+                    "name": "sales",
                     "status": "created"
                   },
-                  "token": "<chave da conexão>"
+                  "token": "<connection key>"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
                 }
               }
             }
           },
           "4XX": {
-            "description": "Erro",
+            "description": "Error",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "message"
                 }
               }
             }
@@ -176,10 +196,10 @@
                 "type": "object"
               },
               "example": {
-                "name": "comercial",
-                "tenant": "Minha Empresa",
+                "name": "sales",
+                "tenant": "My Company",
                 "token": "",
-                "webhookUrl": "https://meu-sistema.exemplo/webhook",
+                "webhookUrl": "https://my-system.example/webhook",
                 "events": [
                   "MESSAGE",
                   "CONNECTION"
@@ -199,9 +219,9 @@
       },
       "get": {
         "tags": [
-          "Conexões"
+          "Connections"
         ],
-        "summary": "Listar conexões",
+        "summary": "List connections",
         "x-auth": "global",
         "security": [
           {
@@ -211,13 +231,13 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": [
                   {
                     "id": "9ce35207-...",
-                    "name": "comercial",
+                    "name": "sales",
                     "status": "connected",
                     "connected": true,
                     "loggedIn": true
@@ -226,12 +246,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -242,9 +272,9 @@
     "/instances/{id}": {
       "get": {
         "tags": [
-          "Conexões"
+          "Connections"
         ],
-        "summary": "Dados de uma conexão",
+        "summary": "Connection data",
         "x-auth": "ambas",
         "security": [
           {
@@ -262,23 +292,23 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
                   "id": "9ce35207-...",
-                  "name": "comercial",
-                  "tenant": "Minha Empresa",
+                  "name": "sales",
+                  "tenant": "My Company",
                   "jid": "5511999998888:51@s.whatsapp.net",
                   "status": "connected",
                   "connected": true,
                   "loggedIn": true,
-                  "profileName": "Nome do perfil",
+                  "profileName": "Profile name",
                   "settings": {
                     "webhookUrl": "",
                     "events": [
@@ -290,12 +320,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -304,10 +344,10 @@
       },
       "delete": {
         "tags": [
-          "Conexões"
+          "Connections"
         ],
-        "summary": "Apagar conexão",
-        "description": "Sai do aparelho, apaga a sessão, a chave, os eventos parados e as filas da conexão no RabbitMQ (se o RabbitMQ estiver fora, apaga depois, sozinho).",
+        "summary": "Delete connection",
+        "description": "Logs out of the device, deletes the session, the key, the pending events and the connection's RabbitMQ queues (if RabbitMQ is down, they are deleted later on their own).",
         "x-auth": "global",
         "security": [
           {
@@ -322,19 +362,29 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "204": {
-            "description": "Sem conteúdo"
+            "description": "No content"
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -345,10 +395,10 @@
     "/instances/{id}/settings": {
       "put": {
         "tags": [
-          "Conexões"
+          "Connections"
         ],
-        "summary": "Trocar configurações",
-        "description": "Substitui empresa, webhook, eventos, RabbitMQ e opções. Vale na hora. Mudança de fato avisa o webhook (evento InstanceUpdated).",
+        "summary": "Change settings",
+        "description": "Replaces tenant, webhook, events, RabbitMQ and options. Takes effect immediately. An actual change notifies the webhook (InstanceUpdated event). With the internal address protection on, a webhook on an internal address only works if its network is allowed (Security tab).",
         "x-auth": "ambas",
         "security": [
           {
@@ -366,19 +416,29 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso"
+            "description": "Success"
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -392,8 +452,8 @@
                 "type": "object"
               },
               "example": {
-                "tenant": "Minha Empresa",
-                "webhookUrl": "https://meu-sistema.exemplo/webhook",
+                "tenant": "My Company",
+                "webhookUrl": "https://my-system.example/webhook",
                 "events": [
                   "MESSAGE",
                   "READ_RECEIPT",
@@ -402,7 +462,7 @@
                 "rabbitmq": true,
                 "alwaysOnline": false,
                 "rejectCall": true,
-                "msgRejectCall": "Não atendemos ligações.",
+                "msgRejectCall": "We do not take calls.",
                 "readMessages": false,
                 "ignoreGroups": false,
                 "ignoreStatus": true
@@ -415,10 +475,10 @@
     "/instances/{id}/proxy": {
       "put": {
         "tags": [
-          "Conexões"
+          "Connections"
         ],
-        "summary": "Gravar ou remover proxy",
-        "description": "host vazio remove. password vazio com o mesmo username mantém a senha guardada. Vale na próxima conexão. Mudança de fato avisa o webhook (evento InstanceUpdated).",
+        "summary": "Save or remove proxy",
+        "description": "An empty host removes it. An empty password with the same username keeps the stored password. Takes effect on the next connection. An actual change notifies the webhook (InstanceUpdated event).",
         "x-auth": "ambas",
         "security": [
           {
@@ -436,19 +496,29 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso"
+            "description": "Success"
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -463,10 +533,10 @@
               },
               "example": {
                 "protocol": "socks5",
-                "host": "proxy.exemplo.com",
+                "host": "proxy.example.com",
                 "port": "1080",
                 "username": "ana",
-                "password": "senha"
+                "password": "secret"
               }
             }
           }
@@ -476,9 +546,9 @@
     "/instances/{id}/token": {
       "get": {
         "tags": [
-          "Conexões"
+          "Connections"
         ],
-        "summary": "Ver a chave da conexão",
+        "summary": "Show the connection key",
         "x-auth": "ambas",
         "security": [
           {
@@ -496,26 +566,36 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
-                  "token": "<chave>"
+                  "token": "<key>"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
                 }
               }
             }
           },
           "4XX": {
-            "description": "Erro",
+            "description": "Error",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "message"
                 }
               }
             }
@@ -524,10 +604,10 @@
       },
       "post": {
         "tags": [
-          "Conexões"
+          "Connections"
         ],
-        "summary": "Gerar nova chave",
-        "description": "A chave antiga deixa de valer na hora. O webhook recebe InstanceUpdated assinado com a chave antiga e a nova em data.token.",
+        "summary": "Generate new key",
+        "description": "The old key stops working right away. The webhook receives InstanceUpdated signed with the old key and the new one in data.token.",
         "x-auth": "global",
         "security": [
           {
@@ -542,26 +622,36 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
-                  "token": "<nova chave>"
+                  "token": "<new key>"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
                 }
               }
             }
           },
           "4XX": {
-            "description": "Erro",
+            "description": "Error",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "message"
                 }
               }
             }
@@ -572,10 +662,10 @@
     "/instances/{id}/connect": {
       "post": {
         "tags": [
-          "Conexões"
+          "Connections"
         ],
-        "summary": "Conectar (QR ou código)",
-        "description": "Sem corpo: gera QR (veja /qr). Com phone: devolve pairingCode.",
+        "summary": "Connect (QR or code)",
+        "description": "No body: generates a QR (see /qr). With phone: returns pairingCode.",
         "x-auth": "ambas",
         "security": [
           {
@@ -593,12 +683,12 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -611,12 +701,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -640,9 +740,9 @@
     "/instances/{id}/qr": {
       "get": {
         "tags": [
-          "Conexões"
+          "Connections"
         ],
-        "summary": "QR code atual (texto)",
+        "summary": "Current QR code (text)",
         "x-auth": "ambas",
         "security": [
           {
@@ -660,12 +760,12 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -676,12 +776,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -692,9 +802,9 @@
     "/instances/{id}/qr.png": {
       "get": {
         "tags": [
-          "Conexões"
+          "Connections"
         ],
-        "summary": "QR code atual (imagem PNG)",
+        "summary": "Current QR code (PNG image)",
         "x-auth": "ambas",
         "security": [
           {
@@ -712,12 +822,12 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Imagem PNG",
+            "description": "PNG image",
             "content": {
               "image/png": {
                 "schema": {
@@ -727,12 +837,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -743,9 +863,9 @@
     "/instances/{id}/disconnect": {
       "post": {
         "tags": [
-          "Conexões"
+          "Connections"
         ],
-        "summary": "Desconectar (mantém a sessão)",
+        "summary": "Disconnect (keeps the session)",
         "x-auth": "ambas",
         "security": [
           {
@@ -763,19 +883,29 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "204": {
-            "description": "Sem conteúdo"
+            "description": "No content"
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -786,9 +916,9 @@
     "/instances/{id}/logout": {
       "post": {
         "tags": [
-          "Conexões"
+          "Connections"
         ],
-        "summary": "Sair do aparelho (apaga a sessão)",
+        "summary": "Log out of the device (deletes the session)",
         "x-auth": "ambas",
         "security": [
           {
@@ -806,19 +936,29 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "204": {
-            "description": "Sem conteúdo"
+            "description": "No content"
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -829,9 +969,9 @@
     "/instances/{id}/send/text": {
       "post": {
         "tags": [
-          "Conexões"
+          "Connections"
         ],
-        "summary": "Enviar texto",
+        "summary": "Send text",
         "x-auth": "ambas",
         "security": [
           {
@@ -849,12 +989,12 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -864,12 +1004,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -884,7 +1034,7 @@
               },
               "example": {
                 "to": "5511999998888",
-                "text": "Olá!"
+                "text": "Hello!"
               }
             }
           }
@@ -894,10 +1044,10 @@
     "/server/status": {
       "get": {
         "tags": [
-          "Diagnóstico"
+          "Diagnostics"
         ],
-        "summary": "Status do servidor",
-        "description": "Versão, tempo no ar, memória, conexões por status, RabbitMQ, eventos parados, limite das filas (queueLimit: limite, se a política está gravada e as filas que chegaram ao limite e estão descartando as mais antigas) e configurações.",
+        "summary": "Server status",
+        "description": "Version, uptime, memory, connections by status, RabbitMQ, pending events, queue limit (queueLimit: the limit, whether the policy is applied and the queues that reached it and are dropping the oldest messages) and settings.",
         "x-auth": "global",
         "security": [
           {
@@ -907,7 +1057,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -929,7 +1079,7 @@
                     "applied": true,
                     "atLimit": [
                       {
-                        "name": "empresa.comercial.9ce35207.message",
+                        "name": "my-company.sales.9ce35207.message",
                         "messages": 15000
                       }
                     ],
@@ -947,12 +1097,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -963,10 +1123,10 @@
     "/server/events": {
       "get": {
         "tags": [
-          "Diagnóstico"
+          "Diagnostics"
         ],
-        "summary": "Eventos em tempo real (SSE)",
-        "description": "Canal aberto (text/event-stream) que o painel usa para se atualizar sozinho. Ao abrir manda event: ready; a cada mudança numa conexão (criada, apagada, status, configuração, proxy, chave), vinda do painel, da API, do MCP ou da própria conexão, manda event: instance com {kind, id}; se avisos se perderam, event: resync (recarregue tudo); e um comentário : ping a cada 25 s. Use fetch com a chave no cabeçalho apikey (o EventSource do navegador não manda cabeçalhos).",
+        "summary": "Real-time events (SSE)",
+        "description": "Open channel (text/event-stream) the panel uses to refresh on its own. On open it sends event: ready; on every change to a connection (created, deleted, status, settings, proxy, key), from the panel, the API, MCP or the connection itself, it sends event: instance with {kind, id}; if notices were lost, event: resync (reload everything); and a : ping comment every 25 s. Use fetch with the key in the apikey header (the browser's EventSource does not send headers).",
         "x-auth": "global",
         "security": [
           {
@@ -976,19 +1136,29 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": "event: instance\ndata: {\"kind\":\"instance\",\"id\":\"9ce35207-...\"}"
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -999,10 +1169,10 @@
     "/server/resources": {
       "get": {
         "tags": [
-          "Diagnóstico"
+          "Diagnostics"
         ],
-        "summary": "CPU, memória e disco",
-        "description": "Uso de CPU e memória do serviço (process), do contêiner com os limites do Docker (container, cgroup v2), da máquina (host) e espaço em disco (disk). A CPU é medida numa janela de 0,5 s. Fora do Linux só vêm os números do processo (note explica).",
+        "summary": "CPU, memory and disk",
+        "description": "CPU and memory usage of the service (process), the container with Docker limits (container, cgroup v2), the machine (host) and disk space (disk). CPU is measured over a 0.5 s window. Outside Linux only the process numbers come (note explains).",
         "x-auth": "global",
         "security": [
           {
@@ -1012,7 +1182,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -1049,12 +1219,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -1065,10 +1245,10 @@
     "/server/queues": {
       "get": {
         "tags": [
-          "Diagnóstico"
+          "Diagnostics"
         ],
-        "summary": "Filas do RabbitMQ",
-        "description": "Todas as filas do RabbitMQ, as maiores primeiro: mensagens (total, prontas, sem confirmação), consumidores e estado; mais o total de mensagens, quantas filas estão sem consumidor e o limite por fila. Fila com mensagens acumulando e consumers 0 = ninguém lendo.",
+        "summary": "RabbitMQ queues",
+        "description": "All RabbitMQ queues, largest first: messages (total, ready, unacknowledged), consumers and state; plus the total messages, how many queues have no consumer and the per-queue limit. A queue piling up messages with consumers 0 = nobody reading.",
         "x-auth": "global",
         "security": [
           {
@@ -1078,13 +1258,13 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
                   "queues": [
                     {
-                      "name": "empresa.comercial.9ce35207.message",
+                      "name": "my-company.sales.9ce35207.message",
                       "messages": 1200,
                       "ready": 1200,
                       "unacked": 0,
@@ -1100,12 +1280,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -1116,10 +1306,10 @@
     "/server/queues/{name}/messages": {
       "delete": {
         "tags": [
-          "Diagnóstico"
+          "Diagnostics"
         ],
-        "summary": "Esvaziar uma fila do RabbitMQ",
-        "description": "Apaga as mensagens prontas da fila (a fila continua existindo e os consumidores seguem ligados). Não dá para desfazer. 404 se a fila não existir.",
+        "summary": "Purge a RabbitMQ queue",
+        "description": "Deletes the queue's ready messages (the queue keeps existing and consumers stay attached). Cannot be undone. 404 if the queue does not exist.",
         "x-auth": "global",
         "security": [
           {
@@ -1134,27 +1324,37 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Queue name"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
-                  "queue": "empresa.comercial.9ce35207.message",
+                  "queue": "my-company.sales.9ce35207.message",
                   "purged": 1200
                 }
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -1165,10 +1365,10 @@
     "/server/mcp-audit": {
       "get": {
         "tags": [
-          "Diagnóstico"
+          "Diagnostics"
         ],
-        "summary": "Auditoria do MCP",
-        "description": "Tudo o que uma IA fez pelo MCP, mais recentes primeiro: ferramenta, alvo (conexão ou fila), quem chamou (chave global ou da conexão), resultado e quando. Guardado 90 dias. Query: limit (até 1000, padrão 200) e q (trecho do nome da ferramenta ou da conexão).",
+        "summary": "MCP audit log",
+        "description": "Everything an AI did through MCP, newest first: tool, target (connection or queue), caller (global or connection key), result and when. Kept for 90 days. Query: limit (up to 1000, default 200) and q (part of the tool or connection name).",
         "x-auth": "global",
         "security": [
           {
@@ -1178,7 +1378,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -1187,7 +1387,7 @@
                       "id": 42,
                       "at": "2026-12-15T14:00:00-03:00",
                       "tool": "esvaziar_fila",
-                      "instance": "empresa.comercial.9ce35207.message",
+                      "instance": "my-company.sales.9ce35207.message",
                       "caller": "chave global",
                       "outcome": "ok"
                     }
@@ -1197,12 +1397,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -1213,10 +1423,10 @@
     "/server/restart": {
       "post": {
         "tags": [
-          "Diagnóstico"
+          "Diagnostics"
         ],
-        "summary": "Reiniciar o serviço",
-        "description": "Responde 202 e, 1 s depois, o serviço se encerra com calma (como no SIGTERM); o Docker (restart: unless-stopped) o sobe de novo e as conexões voltam sozinhas em alguns segundos. Fora do Docker o processo só se encerra.",
+        "summary": "Restart the service",
+        "description": "Answers 202 and, 1 s later, the service shuts down gracefully (as on SIGTERM); Docker (restart: unless-stopped) starts it again and connections come back on their own within seconds. Outside Docker the process just exits.",
         "x-auth": "global",
         "security": [
           {
@@ -1226,7 +1436,7 @@
         "parameters": [],
         "responses": {
           "202": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -1236,12 +1446,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -1252,10 +1472,10 @@
     "/server/settings": {
       "get": {
         "tags": [
-          "Diagnóstico"
+          "Diagnostics"
         ],
-        "summary": "Configurações do servidor (MCP e limite das filas)",
-        "description": "Se o MCP está ligado, se está em modo só leitura e o limite de mensagens por fila do RabbitMQ (0 = sem limite). A escolha fica gravada no banco; MCP_ENABLED, MCP_READONLY e QUEUE_MAX_LENGTH só dão o valor inicial.",
+        "summary": "Server settings (MCP and queue limit)",
+        "description": "Whether MCP is on, whether it is read-only, the per-queue RabbitMQ message limit (0 = no limit) and the MCP key status (mcpKey, without the key). The choice is saved in the database; MCP_ENABLED, MCP_READONLY and QUEUE_MAX_LENGTH only give the initial value.",
         "x-auth": "global",
         "security": [
           {
@@ -1265,23 +1485,38 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
                   "mcpEnabled": true,
                   "mcpReadOnly": false,
-                  "queueMaxLength": 15000
+                  "queueMaxLength": 15000,
+                  "mcpKey": {
+                    "configured": true,
+                    "createdAt": "2026-12-17T10:00:00Z",
+                    "hint": "9f3a"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
                 }
               }
             }
           },
           "4XX": {
-            "description": "Erro",
+            "description": "Error",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "message"
                 }
               }
             }
@@ -1290,10 +1525,10 @@
       },
       "put": {
         "tags": [
-          "Diagnóstico"
+          "Diagnostics"
         ],
-        "summary": "Trocar o MCP e o limite das filas",
-        "description": "Muda na hora, sem reiniciar. Campos ausentes ficam como estão. Desligado, /mcp responde 503. queueMaxLength (0 a 10.000.000; 0 = sem limite) grava no RabbitMQ a política inova-conecta-limite-filas (max-length + overflow drop-head) para todas as filas: passou do limite, descarta só as mensagens mais antigas. Se o RabbitMQ não aceitar, responde 502 e nada muda.",
+        "summary": "Change MCP and the queue limit",
+        "description": "Takes effect immediately, without a restart. Missing fields stay as they are. When off, /mcp answers 503. queueMaxLength (0 to 10,000,000; 0 = no limit) writes the inova-conecta-limite-filas policy (max-length + overflow drop-head) to RabbitMQ for all queues: beyond the limit, only the oldest messages are dropped. If RabbitMQ does not accept it, answers 502 and nothing changes.",
         "x-auth": "global",
         "security": [
           {
@@ -1303,7 +1538,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -1314,12 +1549,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -1342,13 +1587,13 @@
         }
       }
     },
-    "/logs": {
+    "/server/security": {
       "get": {
         "tags": [
-          "Diagnóstico"
+          "Diagnostics"
         ],
-        "summary": "Logs do servidor",
-        "description": "Últimos registros em memória (até 2.000), sem senhas nem chaves. Query: instance (nome ou ID), level (debug, info, warn, error), q (texto), since (30m, 2h ou data RFC3339), limit (até 1000).",
+        "summary": "Security: rules and blocked IPs",
+        "description": "Failed-attempt rules (maxFailures wrong keys in 1 minute block the IP for blockSeconds; 0 turns it off), IPs that are never blocked, IPs blocked now (reason, since, until), your IP as the server sees it and whether TRUSTED_PROXIES is set.",
         "x-auth": "global",
         "security": [
           {
@@ -1358,7 +1603,343 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "settings": {
+                    "maxFailures": 10,
+                    "blockSeconds": 900,
+                    "allowIPs": [
+                      "10.0.0.12"
+                    ]
+                  },
+                  "blocked": [
+                    {
+                      "ip": "203.0.113.9",
+                      "since": "2026-12-17T10:00:00Z",
+                      "until": "2026-12-17T10:15:00Z",
+                      "failures": 10,
+                      "lastPath": "GET /instances"
+                    }
+                  ],
+                  "clientIp": "198.51.100.4",
+                  "trustedProxies": false,
+                  "windowSeconds": 60,
+                  "outbound": {
+                    "enabled": true,
+                    "allowNetworks": [
+                      "10.0.0.12"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Change the security rules",
+        "description": "Takes effect immediately, without a restart; missing fields stay as they are. maxFailures from 0 (off) to 1000; blockSeconds from 60 to 604800 (7 days); allowIPs = IPs or networks (CIDR) that are never blocked (allowing a blocked IP releases it right away). Internal address blocking (SSRF): outboundEnabled turns it on/off (off in a new installation; turning it on is recommended in production) and outboundAllow = allowed internal IPs or networks (e.g. whoever receives the webhook).",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "maxFailures": 10,
+                "blockSeconds": 600,
+                "allowIPs": [
+                  "10.0.0.12"
+                ],
+                "outboundEnabled": true,
+                "outboundAllow": [
+                  "10.0.0.12"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/security/blocked/{ip}": {
+      "delete": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Unblock an IP",
+        "description": "Removes the block and the counted failures of the IP (e.g. your own system got the key wrong). unblocked=false if it was not blocked.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "ip",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Blocked IP"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "ip": "203.0.113.9",
+                  "unblocked": true
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/mcp-key": {
+      "get": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "MCP key (status)",
+        "description": "Whether there is an MCP key, since when and its last 4 characters (the key itself is never shown again). /mcp accepts the MCP key (full access) or a connection key; the global key does not work on MCP.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "configured": true,
+                  "createdAt": "2026-12-17T10:00:00Z",
+                  "hint": "9f3a"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Generate or replace the MCP key",
+        "description": "Generates a new key (icmcp_ + 64 characters) and returns it ONCE; the previous one stops working right away. No restart and no effect on the API. Only the hash is stored.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "key": "icmcp_...",
+                  "createdAt": "2026-12-17T10:00:00Z",
+                  "hint": "9f3a",
+                  "replaced": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Revoke the MCP key",
+        "description": "The MCP key stops working right away (use it if it leaked). MCP keeps accepting connection keys. No restart and no effect on the API.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "revoked": true
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/logs": {
+      "get": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Server logs",
+        "description": "Latest records in memory (up to 2,000), without passwords or keys. Query: instance (name or ID), level (debug, info, warn, error), q (text), since (30m, 2h or an RFC3339 date), limit (up to 1000).",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": [
@@ -1366,21 +1947,31 @@
                     "time": "2026-12-14T09:10:00-03:00",
                     "level": "WARN",
                     "message": "conexão caiu; a biblioteca vai reconectar",
-                    "instance": "comercial",
+                    "instance": "sales",
                     "attrs": {
-                      "instancia": "comercial"
+                      "instancia": "sales"
                     }
                   }
                 ]
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -1391,10 +1982,10 @@
     "/outbox": {
       "get": {
         "tags": [
-          "Diagnóstico"
+          "Diagnostics"
         ],
-        "summary": "Eventos parados na fila de saída",
-        "description": "O que não chegou ao webhook ou ao RabbitMQ, por conexão e destino, com o último erro. Query: instance (ID).",
+        "summary": "Events waiting in the outbox",
+        "description": "What did not reach the webhook or RabbitMQ, per connection and destination, with the last error. Query: instance (ID).",
         "x-auth": "global",
         "security": [
           {
@@ -1404,29 +1995,39 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": [
                   {
                     "instanceId": "9ce35207-...",
                     "target": "webhook",
-                    "destination": "https://meu-sistema.exemplo",
+                    "destination": "https://my-system.example",
                     "count": 3,
                     "oldest": "2026-12-14T09:00:00-03:00",
                     "attempts": 4,
-                    "lastError": "webhook respondeu 502"
+                    "lastError": "webhook answered 502"
                   }
                 ]
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -1437,10 +2038,10 @@
     "/instances/{id}/diagnostics": {
       "delete": {
         "tags": [
-          "Diagnóstico"
+          "Diagnostics"
         ],
-        "summary": "Limpar o diagnóstico",
-        "description": "Apaga o histórico de status da conexão (o servidor guarda 7 dias) e os logs dela em memória. Não mexe na conexão nem na sessão; o checklist do diagnóstico é sempre calculado na hora.",
+        "summary": "Clear diagnostics",
+        "description": "Deletes the connection's status history (the server keeps 7 days) and its in-memory logs. Does not touch the connection or the session; the diagnostics checklist is always computed on demand.",
         "x-auth": "ambas",
         "security": [
           {
@@ -1458,12 +2059,12 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -1473,12 +2074,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -1487,10 +2098,10 @@
       },
       "get": {
         "tags": [
-          "Diagnóstico"
+          "Diagnostics"
         ],
-        "summary": "Diagnosticar conexão",
-        "description": "Checklist (sessão, se está no ar, quedas em 24 h, webhook respondendo, RabbitMQ, eventos parados, proxy, erros recentes) com o que fazer, mais histórico e logs recentes. status: ok, warn ou fail.",
+        "summary": "Diagnose connection",
+        "description": "Checklist (session, online, drops in 24 h, webhook responding, RabbitMQ, pending events, proxy, recent errors) with what to do, plus history and recent logs. status: ok, warn or fail. Texts come in the language of the Accept-Language header (pt-BR or en).",
         "x-auth": "ambas",
         "security": [
           {
@@ -1508,24 +2119,24 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
                   "status": "warn",
-                  "summary": "Há pontos de atenção.",
+                  "summary": "There are points that need attention.",
                   "checks": [
                     {
                       "id": "quedas",
-                      "label": "Quedas nas últimas 24 h",
+                      "label": "Drops in the last 24 h",
                       "status": "warn",
-                      "detail": "2 queda(s).",
-                      "hint": "Algumas quedas são normais (rede, reinício)..."
+                      "detail": "2 drop(s).",
+                      "hint": "A few drops are normal (network, restart)..."
                     }
                   ],
                   "history": [],
@@ -1535,12 +2146,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -1551,10 +2172,10 @@
     "/instances/{id}/history": {
       "get": {
         "tags": [
-          "Diagnóstico"
+          "Diagnostics"
         ],
-        "summary": "Histórico de status",
-        "description": "Mudanças de status dos últimos 7 dias, da mais recente para a mais antiga. Query: limit (até 500).",
+        "summary": "Status history",
+        "description": "Status changes in the last 7 days, newest first. Query: limit (up to 500).",
         "x-auth": "ambas",
         "security": [
           {
@@ -1572,12 +2193,12 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": [
@@ -1594,12 +2215,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -1610,10 +2241,10 @@
     "/instances/{id}/logs": {
       "get": {
         "tags": [
-          "Diagnóstico"
+          "Diagnostics"
         ],
-        "summary": "Logs de uma conexão",
-        "description": "Mesmos filtros de GET /logs, só desta conexão (vale com a chave da conexão).",
+        "summary": "Logs of a connection",
+        "description": "Same filters as GET /logs, only for this connection (works with the connection key).",
         "x-auth": "ambas",
         "security": [
           {
@@ -1631,19 +2262,29 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso"
+            "description": "Success"
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -1654,10 +2295,10 @@
     "/instances/{id}/reconnect": {
       "post": {
         "tags": [
-          "Diagnóstico"
+          "Diagnostics"
         ],
-        "summary": "Reconectar",
-        "description": "Derruba e abre de novo a conexão (conexão presa ou depois de trocar o proxy).",
+        "summary": "Reconnect",
+        "description": "Drops and reopens the connection (stuck connection or after changing the proxy).",
         "x-auth": "ambas",
         "security": [
           {
@@ -1675,19 +2316,29 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso"
+            "description": "Success"
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -1698,10 +2349,10 @@
     "/instances/{id}/webhook/test": {
       "post": {
         "tags": [
-          "Diagnóstico"
+          "Diagnostics"
         ],
-        "summary": "Testar webhook",
-        "description": "Manda um evento WebhookTest (mesmo envelope dos eventos reais) direto ao webhook e devolve o que ele respondeu.",
+        "summary": "Test webhook",
+        "description": "Sends a WebhookTest event (same envelope as real events) straight to the webhook and returns what it answered.",
         "x-auth": "ambas",
         "security": [
           {
@@ -1719,12 +2370,12 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -1736,12 +2387,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -1752,9 +2413,9 @@
     "/instance/create": {
       "post": {
         "tags": [
-          "Instância (formato Evolution Go)"
+          "Instance (Evolution Go format)"
         ],
-        "summary": "Criar instância",
+        "summary": "Create instance",
         "x-auth": "global",
         "security": [
           {
@@ -1764,7 +2425,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -1773,12 +2434,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -1792,9 +2463,9 @@
                 "type": "object"
               },
               "example": {
-                "name": "Comercial",
-                "token": "chave-escolhida-com-16-a-128-caracteres",
-                "tenant": "Minha Empresa",
+                "name": "Sales",
+                "token": "chosen-key-with-16-to-128-characters",
+                "tenant": "My Company",
                 "advancedSettings": {
                   "alwaysOnline": false,
                   "rejectCall": false,
@@ -1812,9 +2483,9 @@
     "/instance/all": {
       "get": {
         "tags": [
-          "Instância (formato Evolution Go)"
+          "Instance (Evolution Go format)"
         ],
-        "summary": "Listar instâncias",
+        "summary": "List instances",
         "x-auth": "global",
         "security": [
           {
@@ -1824,7 +2495,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -1833,12 +2504,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -1849,9 +2530,9 @@
     "/instance/info/{id}": {
       "get": {
         "tags": [
-          "Instância (formato Evolution Go)"
+          "Instance (Evolution Go format)"
         ],
-        "summary": "Dados de uma instância",
+        "summary": "Instance data",
         "x-auth": "global",
         "security": [
           {
@@ -1866,12 +2547,12 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -1880,12 +2561,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -1896,10 +2587,10 @@
     "/instance/delete/{id}": {
       "delete": {
         "tags": [
-          "Instância (formato Evolution Go)"
+          "Instance (Evolution Go format)"
         ],
-        "summary": "Apagar instância",
-        "description": "Igual a DELETE /instances/{id}, inclusive as filas no RabbitMQ.",
+        "summary": "Delete instance",
+        "description": "Same as DELETE /instances/{id}, including the RabbitMQ queues.",
         "x-auth": "global",
         "security": [
           {
@@ -1914,12 +2605,12 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -1928,12 +2619,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -1944,9 +2645,9 @@
     "/instance/forcereconnect/{id}": {
       "post": {
         "tags": [
-          "Instância (formato Evolution Go)"
+          "Instance (Evolution Go format)"
         ],
-        "summary": "Reconectar pela sessão guardada do número",
+        "summary": "Reconnect using the number's stored session",
         "x-auth": "ambas",
         "security": [
           {
@@ -1964,12 +2665,12 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -1978,12 +2679,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2007,10 +2718,10 @@
     "/instance/connect": {
       "post": {
         "tags": [
-          "Instância (formato Evolution Go)"
+          "Instance (Evolution Go format)"
         ],
-        "summary": "Gravar webhook/eventos e conectar",
-        "description": "Campo ausente mantém o valor salvo. phone pede código de pareamento. history (opcional): importação de conversas do período no próximo pareamento, só pelo webhook (eventos HistoryImport e HistoryMessages); null cancela. Mudança de fato no webhook, eventos ou RabbitMQ avisa o webhook (evento InstanceUpdated).",
+        "summary": "Save webhook/events and connect",
+        "description": "A missing field keeps the saved value. phone requests a pairing code. history (optional): chat history import of the period on the next pairing, webhook only (HistoryImport and HistoryMessages events); null cancels. An actual change to webhook, events or RabbitMQ notifies the webhook (InstanceUpdated event).",
         "x-auth": "conexao",
         "security": [
           {
@@ -2020,26 +2731,36 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
                   "message": "success",
                   "data": {
                     "jid": "",
-                    "webhookUrl": "https://meu-sistema.exemplo/webhook",
+                    "webhookUrl": "https://my-system.example/webhook",
                     "eventString": "MESSAGE,..."
                   }
                 }
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2053,7 +2774,7 @@
                 "type": "object"
               },
               "example": {
-                "webhookUrl": "https://meu-sistema.exemplo/webhook",
+                "webhookUrl": "https://my-system.example/webhook",
                 "subscribe": [
                   "MESSAGE",
                   "SEND_MESSAGE",
@@ -2077,9 +2798,9 @@
     "/instance/qr": {
       "get": {
         "tags": [
-          "Instância (formato Evolution Go)"
+          "Instance (Evolution Go format)"
         ],
-        "summary": "QR code atual",
+        "summary": "Current QR code",
         "x-auth": "conexao",
         "security": [
           {
@@ -2089,7 +2810,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -2102,12 +2823,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2118,7 +2849,7 @@
     "/instance/status": {
       "get": {
         "tags": [
-          "Instância (formato Evolution Go)"
+          "Instance (Evolution Go format)"
         ],
         "summary": "Status",
         "x-auth": "conexao",
@@ -2130,7 +2861,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -2138,18 +2869,28 @@
                   "data": {
                     "Connected": true,
                     "LoggedIn": true,
-                    "Name": "Nome do perfil"
+                    "Name": "Profile name"
                   }
                 }
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2160,9 +2901,9 @@
     "/instance/disconnect": {
       "post": {
         "tags": [
-          "Instância (formato Evolution Go)"
+          "Instance (Evolution Go format)"
         ],
-        "summary": "Desconectar",
+        "summary": "Disconnect",
         "x-auth": "conexao",
         "security": [
           {
@@ -2172,7 +2913,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -2181,12 +2922,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2197,10 +2948,10 @@
     "/instance/history": {
       "delete": {
         "tags": [
-          "Instância (formato Evolution Go)"
+          "Instance (Evolution Go format)"
         ],
-        "summary": "Cancelar a importação de conversas",
-        "description": "Apaga o pedido de importação e, se estiver rodando, para de mandar lotes; o webhook recebe HistoryImport com status cancelled. Os lotes já mandados não voltam.",
+        "summary": "Cancel the chat history import",
+        "description": "Deletes the import request and, if it is running, stops sending batches; the webhook receives HistoryImport with status cancelled. Batches already sent are not taken back.",
         "x-auth": "conexao",
         "security": [
           {
@@ -2210,7 +2961,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -2223,12 +2974,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2239,9 +3000,9 @@
     "/instance/reconnect": {
       "post": {
         "tags": [
-          "Instância (formato Evolution Go)"
+          "Instance (Evolution Go format)"
         ],
-        "summary": "Reconectar",
+        "summary": "Reconnect",
         "x-auth": "conexao",
         "security": [
           {
@@ -2251,7 +3012,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -2260,12 +3021,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2276,9 +3047,9 @@
     "/instance/logout": {
       "delete": {
         "tags": [
-          "Instância (formato Evolution Go)"
+          "Instance (Evolution Go format)"
         ],
-        "summary": "Sair do aparelho",
+        "summary": "Log out of the device",
         "x-auth": "conexao",
         "security": [
           {
@@ -2288,7 +3059,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -2297,12 +3068,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2313,9 +3094,9 @@
     "/instance/{id}/advanced-settings": {
       "get": {
         "tags": [
-          "Instância (formato Evolution Go)"
+          "Instance (Evolution Go format)"
         ],
-        "summary": "Ler opções avançadas",
+        "summary": "Read advanced options",
         "x-auth": "conexao",
         "security": [
           {
@@ -2330,12 +3111,12 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -2344,12 +3125,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2358,10 +3149,10 @@
       },
       "put": {
         "tags": [
-          "Instância (formato Evolution Go)"
+          "Instance (Evolution Go format)"
         ],
-        "summary": "Gravar opções avançadas",
-        "description": "Mudança de fato avisa o webhook (evento InstanceUpdated).",
+        "summary": "Save advanced options",
+        "description": "An actual change notifies the webhook (InstanceUpdated event).",
         "x-auth": "conexao",
         "security": [
           {
@@ -2376,12 +3167,12 @@
             "schema": {
               "type": "string"
             },
-            "description": "ID da conexão"
+            "description": "Connection ID"
           }
         ],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -2390,12 +3181,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2411,7 +3212,7 @@
               "example": {
                 "alwaysOnline": false,
                 "rejectCall": true,
-                "msgRejectCall": "Não atendemos ligações.",
+                "msgRejectCall": "We do not take calls.",
                 "readMessages": false,
                 "ignoreGroups": false,
                 "ignoreStatus": true
@@ -2424,9 +3225,9 @@
     "/send/text": {
       "post": {
         "tags": [
-          "Envio"
+          "Sending"
         ],
-        "summary": "Texto",
+        "summary": "Text",
         "x-auth": "conexao",
         "security": [
           {
@@ -2436,7 +3237,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -2454,12 +3255,32 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Send failure: the real error text of the messaging library (e.g. number without an account, server refused). No active session: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2474,7 +3295,7 @@
               },
               "example": {
                 "number": "5511999998888",
-                "text": "Olá! *negrito* _itálico_",
+                "text": "Hello! *bold* _italic_",
                 "formatJid": true
               }
             }
@@ -2485,10 +3306,10 @@
     "/send/media": {
       "post": {
         "tags": [
-          "Envio"
+          "Sending"
         ],
-        "summary": "Mídia (foto, vídeo, áudio, documento)",
-        "description": "type: image, video, ptv, audio (sempre voz) ou document. url: endereço http(s), data URI ou base64. Também aceita multipart (campo file).",
+        "summary": "Media (photo, video, audio, document)",
+        "description": "type: image, video, ptv, audio (always a voice note) or document. url: http(s) address, data URI or base64. Also accepts multipart (file field). With the internal address protection on, internal network URLs are blocked, except the allowed networks.",
         "x-auth": "conexao",
         "security": [
           {
@@ -2498,7 +3319,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -2516,12 +3337,32 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Send failure: the real error text of the messaging library (e.g. number without an account, server refused). No active session: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2538,8 +3379,8 @@
                 "number": "5511999998888",
                 "type": "image",
                 "url": "https://picsum.photos/600/400",
-                "caption": "Legenda",
-                "filename": "foto.jpg",
+                "caption": "Caption",
+                "filename": "photo.jpg",
                 "formatJid": true
               }
             }
@@ -2550,10 +3391,10 @@
     "/send/sticker": {
       "post": {
         "tags": [
-          "Envio"
+          "Sending"
         ],
-        "summary": "Figurinha",
-        "description": "WebP vai como veio; PNG/JPG viram WebP 512x512; GIF vira figurinha animada.",
+        "summary": "Sticker",
+        "description": "WebP is sent as is; PNG/JPG become 512x512 WebP; GIF becomes an animated sticker.",
         "x-auth": "conexao",
         "security": [
           {
@@ -2563,7 +3404,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -2581,12 +3422,32 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Send failure: the real error text of the messaging library (e.g. number without an account, server refused). No active session: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2612,9 +3473,9 @@
     "/send/location": {
       "post": {
         "tags": [
-          "Envio"
+          "Sending"
         ],
-        "summary": "Localização",
+        "summary": "Location",
         "x-auth": "conexao",
         "security": [
           {
@@ -2624,7 +3485,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -2642,12 +3503,32 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Send failure: the real error text of the messaging library (e.g. number without an account, server refused). No active session: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2676,9 +3557,9 @@
     "/send/contact": {
       "post": {
         "tags": [
-          "Envio"
+          "Sending"
         ],
-        "summary": "Cartão de contato",
+        "summary": "Contact card",
         "x-auth": "conexao",
         "security": [
           {
@@ -2688,7 +3569,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -2706,12 +3587,32 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Send failure: the real error text of the messaging library (e.g. number without an account, server refused). No active session: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2728,7 +3629,7 @@
                 "number": "5511999998888",
                 "vcard": {
                   "fullName": "Maria Silva",
-                  "organization": "Loja Exemplo",
+                  "organization": "Example Store",
                   "phone": "5511988887777"
                 },
                 "formatJid": true
@@ -2741,10 +3642,10 @@
     "/send/poll": {
       "post": {
         "tags": [
-          "Envio"
+          "Sending"
         ],
-        "summary": "Enquete",
-        "description": "De 2 a 12 opções. maxAnswer 1 = uma resposta; 0 = várias.",
+        "summary": "Poll",
+        "description": "From 2 to 12 options. maxAnswer 1 = single answer; 0 = multiple.",
         "x-auth": "conexao",
         "security": [
           {
@@ -2754,7 +3655,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -2772,12 +3673,32 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Send failure: the real error text of the messaging library (e.g. number without an account, server refused). No active session: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2792,11 +3713,11 @@
               },
               "example": {
                 "number": "5511999998888",
-                "question": "Qual horário prefere?",
+                "question": "Which time do you prefer?",
                 "options": [
-                  "Manhã",
-                  "Tarde",
-                  "Noite"
+                  "Morning",
+                  "Afternoon",
+                  "Evening"
                 ],
                 "maxAnswer": 1,
                 "formatJid": true
@@ -2809,9 +3730,9 @@
     "/send/link": {
       "post": {
         "tags": [
-          "Envio"
+          "Sending"
         ],
-        "summary": "Texto com prévia de link",
+        "summary": "Text with link preview",
         "x-auth": "conexao",
         "security": [
           {
@@ -2821,7 +3742,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -2839,12 +3760,32 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Send failure: the real error text of the messaging library (e.g. number without an account, server refused). No active session: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2859,7 +3800,7 @@
               },
               "example": {
                 "number": "5511999998888",
-                "text": "Veja: https://go.dev",
+                "text": "See: https://go.dev",
                 "formatJid": true
               }
             }
@@ -2870,10 +3811,10 @@
     "/send/button": {
       "post": {
         "tags": [
-          "Envio"
+          "Sending"
         ],
-        "summary": "Botões",
-        "description": "type: reply (até 3), url, copy, call, pix (sozinho). reply não se mistura com url/copy/call.",
+        "summary": "Buttons",
+        "description": "type: reply (up to 3), url, copy, call, pix (alone). reply does not mix with url/copy/call.",
         "x-auth": "conexao",
         "security": [
           {
@@ -2883,7 +3824,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -2901,12 +3842,32 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Send failure: the real error text of the messaging library (e.g. number without an account, server refused). No active session: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2921,20 +3882,20 @@
               },
               "example": {
                 "number": "5511999998888",
-                "title": "Confirma o pedido?",
-                "description": "Pedido #123",
-                "footer": "Loja Exemplo",
+                "title": "Confirm the order?",
+                "description": "Order #123",
+                "footer": "Example Store",
                 "formatJid": true,
                 "buttons": [
                   {
                     "type": "reply",
-                    "id": "sim",
-                    "displayText": "Sim"
+                    "id": "yes",
+                    "displayText": "Yes"
                   },
                   {
                     "type": "reply",
-                    "id": "nao",
-                    "displayText": "Não"
+                    "id": "no",
+                    "displayText": "No"
                   }
                 ]
               }
@@ -2946,10 +3907,10 @@
     "/send/carousel": {
       "post": {
         "tags": [
-          "Envio"
+          "Sending"
         ],
-        "summary": "Carrossel",
-        "description": "1 a 10 cards. Botões: REPLY, URL (id = endereço), CALL (id = telefone), COPY (copyCode).",
+        "summary": "Carousel",
+        "description": "1 to 10 cards. Buttons: REPLY, URL (id = address), CALL (id = phone), COPY (copyCode).",
         "x-auth": "conexao",
         "security": [
           {
@@ -2959,7 +3920,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -2977,12 +3938,32 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Send failure: the real error text of the messaging library (e.g. number without an account, server refused). No active session: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -2997,24 +3978,24 @@
               },
               "example": {
                 "number": "5511999998888",
-                "body": "Confira as ofertas",
-                "footer": "Loja Exemplo",
+                "body": "Check out the deals",
+                "footer": "Example Store",
                 "formatJid": true,
                 "cards": [
                   {
                     "header": {
-                      "title": "Tênis",
-                      "subtitle": "R$ 199",
+                      "title": "Sneakers",
+                      "subtitle": "$199",
                       "imageUrl": "https://picsum.photos/600/400"
                     },
                     "body": {
-                      "text": "Tamanhos 34 a 44"
+                      "text": "Sizes 34 to 44"
                     },
                     "buttons": [
                       {
                         "type": "REPLY",
-                        "displayText": "Quero este",
-                        "id": "tenis"
+                        "displayText": "I want this one",
+                        "id": "sneakers"
                       }
                     ]
                   }
@@ -3028,10 +4009,10 @@
     "/send/list": {
       "post": {
         "tags": [
-          "Envio"
+          "Sending"
         ],
-        "summary": "Lista (não suportada)",
-        "description": "Responde 501: nenhum formato de lista aparece no iPhone. Use botões ou menu numerado.",
+        "summary": "List (not supported)",
+        "description": "Answers 501: no list format shows on iPhone. Use buttons or a numbered menu.",
         "x-auth": "conexao",
         "security": [
           {
@@ -3040,15 +4021,25 @@
         ],
         "parameters": [],
         "responses": {
-          "501": {
-            "description": "Não suportado"
-          },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Not supported"
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -3059,9 +4050,9 @@
     "/message/react": {
       "post": {
         "tags": [
-          "Mensagens"
+          "Messages"
         ],
-        "summary": "Reagir",
+        "summary": "React",
         "x-auth": "conexao",
         "security": [
           {
@@ -3071,7 +4062,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -3089,12 +4080,32 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Send failure: the real error text of the messaging library (e.g. number without an account, server refused). No active session: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -3121,9 +4132,9 @@
     "/message/edit": {
       "post": {
         "tags": [
-          "Mensagens"
+          "Messages"
         ],
-        "summary": "Editar",
+        "summary": "Edit",
         "x-auth": "conexao",
         "security": [
           {
@@ -3133,7 +4144,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -3146,12 +4157,32 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Send failure: the real error text of the messaging library (e.g. number without an account, server refused). No active session: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -3167,7 +4198,7 @@
               "example": {
                 "chat": "5511999998888@s.whatsapp.net",
                 "messageId": "3EB0...",
-                "message": "Texto novo"
+                "message": "New text"
               }
             }
           }
@@ -3177,9 +4208,9 @@
     "/message/delete": {
       "post": {
         "tags": [
-          "Mensagens"
+          "Messages"
         ],
-        "summary": "Apagar para todos",
+        "summary": "Delete for everyone",
         "x-auth": "conexao",
         "security": [
           {
@@ -3189,7 +4220,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -3202,12 +4233,32 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Send failure: the real error text of the messaging library (e.g. number without an account, server refused). No active session: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -3232,9 +4283,9 @@
     "/message/markread": {
       "post": {
         "tags": [
-          "Mensagens"
+          "Messages"
         ],
-        "summary": "Marcar como lida",
+        "summary": "Mark as read",
         "x-auth": "conexao",
         "security": [
           {
@@ -3244,7 +4295,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -3256,12 +4307,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -3288,9 +4349,9 @@
     "/message/presence": {
       "post": {
         "tags": [
-          "Mensagens"
+          "Messages"
         ],
-        "summary": "Digitando / gravando",
+        "summary": "Typing / recording",
         "x-auth": "conexao",
         "security": [
           {
@@ -3300,7 +4361,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -3312,12 +4373,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -3343,9 +4414,9 @@
     "/message/status": {
       "post": {
         "tags": [
-          "Mensagens"
+          "Messages"
         ],
-        "summary": "Status de uma mensagem enviada",
+        "summary": "Status of a sent message",
         "x-auth": "conexao",
         "security": [
           {
@@ -3355,7 +4426,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -3372,12 +4443,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -3401,9 +4482,9 @@
     "/user/check": {
       "post": {
         "tags": [
-          "Usuário"
+          "User"
         ],
-        "summary": "Conferir números",
+        "summary": "Check numbers",
         "x-auth": "conexao",
         "security": [
           {
@@ -3413,7 +4494,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -3435,12 +4516,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -3467,9 +4558,9 @@
     "/user/avatar": {
       "post": {
         "tags": [
-          "Usuário"
+          "User"
         ],
-        "summary": "Foto de perfil",
+        "summary": "Profile picture",
         "x-auth": "conexao",
         "security": [
           {
@@ -3479,7 +4570,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -3493,12 +4584,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -3523,9 +4624,9 @@
     "/user/contacts": {
       "get": {
         "tags": [
-          "Usuário"
+          "User"
         ],
-        "summary": "Contatos",
+        "summary": "Contacts",
         "x-auth": "conexao",
         "security": [
           {
@@ -3535,7 +4636,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -3553,12 +4654,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -3569,10 +4680,10 @@
     "/user/profileName": {
       "post": {
         "tags": [
-          "Usuário"
+          "User"
         ],
-        "summary": "Mudar o nome do perfil",
-        "description": "Muda o perfil real da conta conectada.",
+        "summary": "Change the profile name",
+        "description": "Changes the real profile of the connected account.",
         "x-auth": "conexao",
         "security": [
           {
@@ -3582,7 +4693,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -3594,12 +4705,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }
@@ -3613,7 +4734,7 @@
                 "type": "object"
               },
               "example": {
-                "name": "Loja Exemplo"
+                "name": "Example Store"
               }
             }
           }
@@ -3623,10 +4744,10 @@
     "/user/profilePicture": {
       "post": {
         "tags": [
-          "Usuário"
+          "User"
         ],
-        "summary": "Mudar a foto do perfil",
-        "description": "Muda a foto real da conta conectada. image: URL, data URI ou base64 (até 10 MB).",
+        "summary": "Change the profile picture",
+        "description": "Changes the real picture of the connected account. image: URL, data URI or base64 (up to 10 MB).",
         "x-auth": "conexao",
         "security": [
           {
@@ -3636,7 +4757,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Sucesso",
+            "description": "Success",
             "content": {
               "application/json": {
                 "example": {
@@ -3648,12 +4769,22 @@
               }
             }
           },
-          "4XX": {
-            "description": "Erro",
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
             "content": {
               "application/json": {
                 "example": {
-                  "error": "mensagem"
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
                 }
               }
             }

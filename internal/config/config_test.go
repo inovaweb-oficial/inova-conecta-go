@@ -4,7 +4,7 @@ import "testing"
 
 func base(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://x")
-	t.Setenv("GLOBAL_API_KEY", "chave-global-de-teste-1234")
+	t.Setenv("GLOBAL_API_KEY", "chave-global-de-teste-com-mais-de-32-caracteres")
 	t.Setenv("TOKEN_ENCRYPTION_KEY", "chave-de-cripto-de-teste-1234")
 }
 
@@ -25,5 +25,29 @@ func TestQRMaxCodes(t *testing.T) {
 	t.Setenv("QR_MAX_CODES", "0")
 	if _, err := Load(); err == nil {
 		t.Fatal("0 deve dar erro")
+	}
+}
+
+func TestGlobalKeyMinLength(t *testing.T) {
+	base(t)
+	t.Setenv("GLOBAL_API_KEY", "curta-com-31-caracteres-1234567")
+	if _, err := Load(); err == nil {
+		t.Fatal("chave global com menos de 32 caracteres deve dar erro")
+	}
+	t.Setenv("GLOBAL_API_KEY", "exatamente-32-caracteres-1234567")
+	if _, err := Load(); err != nil {
+		t.Fatalf("32 caracteres deve valer: %v", err)
+	}
+}
+
+func TestOutboundProtectionDefaultOff(t *testing.T) {
+	base(t)
+	t.Setenv("OUTBOUND_PROTECTION", "")
+	if c, _ := Load(); c.OutboundProtection {
+		t.Fatal("a proteção de endereços internos vem desligada por padrão")
+	}
+	t.Setenv("OUTBOUND_PROTECTION", "true")
+	if c, _ := Load(); !c.OutboundProtection {
+		t.Fatal("OUTBOUND_PROTECTION=true liga no início")
 	}
 }

@@ -50,7 +50,8 @@ Seu sistema ──HTTP──► Inova Conecta Go ──► whatsmeow ──► s
 
 Cabeçalho `apikey: <chave>` (ou `Authorization: Bearer <chave>`).
 
-- **Chave global** (`GLOBAL_API_KEY`, definida no Docker Compose): acesso total, inclusive criar, listar e apagar conexões.
+- **Chave global** (`GLOBAL_API_KEY`, definida no Docker Compose, mínimo de 32 caracteres): acesso total, inclusive criar, listar e apagar conexões. Não vale no MCP.
+- **Chave do MCP**: gerada no painel (aba **Servidor**), só para o `/mcp`; guardada como hash, revogável sem reiniciar.
 - **Chave da conexão**: informada ao criar (como o braço do InovaWeb faz) ou gerada. No banco ficam o **hash sha256** (para conferir) e uma **cópia criptografada** com AES-256-GCM (`TOKEN_ENCRYPTION_KEY`), porque o webhook manda a chave em texto no campo `instanceToken`, como a Evolution Go. Vale apenas para as rotas `/instances/{id}/...` daquela conexão.
 
 ## Plano em fases
@@ -83,3 +84,8 @@ O sistema que recebe salva o que vier: os dois, só o número ou só o LID.
 - Nada de segredos no repositório: `.env` é ignorado; use `.env.example` como modelo.
 - Logs não registram o conteúdo das mensagens.
 - Consultas SQL sempre com parâmetros.
+- **Limite de tentativas** (`internal/authguard`): chaves erradas contadas por IP; passou do limite, o IP recebe `429` por um tempo. Regras e lista de liberados no banco (`ic_settings`), bloqueios em memória. Atrás de proxy, `TRUSTED_PROXIES` dá o IP real do cliente.
+- **Endereços internos** (`internal/netguard`): toda busca feita a partir de dados da API (mídia, prévia de link, foto de perfil, webhook) confere o IP resolvido em cada conexão; liga/desliga e redes liberadas no painel.
+- **Erros e cabeçalhos:** `500` inesperado responde mensagem genérica (detalhe no log); o painel sai com CSP, `X-Frame-Options`, `X-Content-Type-Options` e `Referrer-Policy`.
+
+Guia completo: [seguranca.md](seguranca.md).

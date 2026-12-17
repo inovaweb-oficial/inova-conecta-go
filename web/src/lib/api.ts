@@ -1,6 +1,8 @@
 // Cliente da API. A chave global fica só na aba (sessionStorage) e vai no
 // cabeçalho "apikey" de cada chamada.
 
+import { getLang, tr } from "@/lib/i18n";
+
 export type Proxy = {
   protocol: string;
   host: string;
@@ -74,8 +76,9 @@ export const auth = {
 
 /** request chama a API com a chave global (ou a chave informada). */
 export async function request<T = unknown>(method: string, path: string, body?: unknown, key?: string): Promise<T> {
-  if (!session) throw new ApiError("sem sessão", 401);
-  const headers: Record<string, string> = { apikey: key ?? session.key };
+  if (!session) throw new ApiError(tr("sem sessão", "no session"), 401);
+  // Accept-Language: o servidor responde o diagnóstico e os erros no idioma do painel.
+  const headers: Record<string, string> = { apikey: key ?? session.key, "Accept-Language": getLang() };
   const isForm = body instanceof FormData;
   if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   const res = await fetch(session.url + path, {
@@ -92,13 +95,13 @@ export async function request<T = unknown>(method: string, path: string, body?: 
   } catch {
     data = text;
   }
-  if (!res.ok) throw new ApiError((data && data.error) || `erro ${res.status}`, res.status);
+  if (!res.ok) throw new ApiError((data && data.error) || tr(`erro ${res.status}`, `error ${res.status}`), res.status);
   return data as T;
 }
 
 /** raw faz a chamada e devolve tudo (para o testador da API). */
 export async function raw(method: string, path: string, key: string, body?: string) {
-  if (!session) throw new ApiError("sem sessão", 401);
+  if (!session) throw new ApiError(tr("sem sessão", "no session"), 401);
   const started = performance.now();
   const res = await fetch(session.url + path, {
     cache: "no-store",
@@ -111,18 +114,18 @@ export async function raw(method: string, path: string, key: string, body?: stri
 }
 
 export async function blobURL(path: string): Promise<string> {
-  if (!session) throw new ApiError("sem sessão", 401);
+  if (!session) throw new ApiError(tr("sem sessão", "no session"), 401);
   const res = await fetch(session.url + path, {
-    cache: "no-store", headers: { apikey: session.key } });
-  if (!res.ok) throw new ApiError(`erro ${res.status}`, res.status);
+    cache: "no-store", headers: { apikey: session.key, "Accept-Language": getLang() } });
+  if (!res.ok) throw new ApiError(tr(`erro ${res.status}`, `error ${res.status}`), res.status);
   return URL.createObjectURL(await res.blob());
 }
 
 export async function login(url: string, key: string) {
   const clean = url.trim().replace(/\/+$/, "");
   const res = await fetch(clean + "/instances", { headers: { apikey: key } });
-  if (res.status === 401) throw new ApiError("Chave inválida. Use a GLOBAL_API_KEY do servidor.", 401);
-  if (!res.ok) throw new ApiError(`A API respondeu ${res.status}.`, res.status);
+  if (res.status === 401) throw new ApiError(tr("Chave inválida. Use a GLOBAL_API_KEY do servidor.", "Invalid key. Use the server's GLOBAL_API_KEY."), 401);
+  if (!res.ok) throw new ApiError(tr(`A API respondeu ${res.status}.`, `The API answered ${res.status}.`), res.status);
   auth.set({ url: clean, key });
 }
 
@@ -187,39 +190,40 @@ export function isOnline(i: Instance) {
   return i.connected && i.loggedIn;
 }
 
-export const STATUS: Record<string, { label: string; tone: "success" | "warning" | "danger" | "muted" }> = {
-  connected: { label: "Conectado", tone: "success" },
-  qr: { label: "Aguardando QR", tone: "warning" },
-  connecting: { label: "Conectando", tone: "warning" },
-  reconnecting: { label: "Reconectando", tone: "warning" },
-  created: { label: "Nova", tone: "muted" },
-  disconnected: { label: "Desconectado", tone: "muted" },
-  logged_out: { label: "Saiu do aparelho", tone: "danger" },
-  qr_expired: { label: "QR expirado", tone: "danger" },
-  banned: { label: "Bloqueio temporário", tone: "danger" },
-  replaced: { label: "Aberta em outro lugar", tone: "danger" },
-};
+export const STATUS = (): Record<string, { label: string; tone: "success" | "warning" | "danger" | "muted" }> => ({
+  connected: { label: tr("Conectado", "Connected"), tone: "success" },
+  qr: { label: tr("Aguardando QR", "Waiting for QR"), tone: "warning" },
+  connecting: { label: tr("Conectando", "Connecting"), tone: "warning" },
+  reconnecting: { label: tr("Reconectando", "Reconnecting"), tone: "warning" },
+  created: { label: tr("Nova", "New"), tone: "muted" },
+  disconnected: { label: tr("Desconectado", "Disconnected"), tone: "muted" },
+  logged_out: { label: tr("Saiu do aparelho", "Logged out"), tone: "danger" },
+  qr_expired: { label: tr("QR expirado", "QR expired"), tone: "danger" },
+  banned: { label: tr("Bloqueio temporário", "Temporary ban"), tone: "danger" },
+  replaced: { label: tr("Aberta em outro lugar", "Opened elsewhere"), tone: "danger" },
+});
 
 export function statusOf(i: Instance) {
-  if (isOnline(i)) return STATUS.connected;
-  if (i.status === "connected") return STATUS.disconnected;
-  return STATUS[i.status] || { label: i.status, tone: "muted" as const };
+  const s = STATUS();
+  if (isOnline(i)) return s.connected;
+  if (i.status === "connected") return s.disconnected;
+  return s[i.status] || { label: i.status, tone: "muted" as const };
 }
 
 // Eventos que a conexão pode mandar: código, nome e o que ele avisa.
-export const EVENTS: [string, string, string][] = [
-  ["MESSAGE", "Mensagens recebidas", "Toda mensagem que chega (texto, foto, áudio...) e as que você manda pelo celular ou pelo WhatsApp Web. Também avisa edição, apagada e reação."],
-  ["SEND_MESSAGE", "Enviadas pela API", "Cópia de cada mensagem enviada por esta API, com o código dela."],
-  ["READ_RECEIPT", "Recibos", "Os tiques: entregue (✓✓) e lida (✓✓ azul), e áudio ouvido."],
-  ["CONNECTION", "Conexão", "Conectou, caiu, reconectando, saiu pelo celular ou foi bloqueada pelo WhatsApp."],
-  ["QRCODE", "QR code", "Cada QR novo para ler no celular, QR expirado e pareamento feito."],
-  ["PICTURE", "Foto de perfil", "Um contato ou grupo trocou ou tirou a foto."],
-  ["CONTACT", "Contatos", "Contato salvo ou alterado na agenda do celular, e o nome que a pessoa usa no WhatsApp."],
-  ["PRESENCE", "Online/offline", "Um contato ficou online ou offline (\"visto por último\")."],
-  ["CHAT_PRESENCE", "Digitando", "Um contato está digitando ou gravando áudio na conversa, e conversa arquivada."],
-  ["CALL", "Chamadas", "Ligação recebida, atendida ou encerrada (voz e vídeo)."],
-  ["GROUP", "Grupos", "Mudanças nos grupos: nome, descrição, entrou ou saiu gente, novo admin, e quando a conta entra num grupo."],
-  ["LABEL", "Etiquetas", "Etiquetas do WhatsApp Business criadas, editadas ou postas numa conversa."],
-  ["NEWSLETTER", "Canais", "A conta entrou ou saiu de um canal do WhatsApp."],
-  ["BUTTON_CLICK", "Clique em botão", "O cliente tocou num botão ou escolheu um item de lista que você mandou."],
+export const EVENTS = (): [string, string, string][] => [
+  ["MESSAGE", tr("Mensagens recebidas", "Received messages"), tr("Toda mensagem que chega (texto, foto, áudio...) e as que você manda pelo celular ou pelo WhatsApp Web. Também avisa edição, apagada e reação.", "Every incoming message (text, photo, audio...) and the ones you send from the phone or the web app. Also reports edits, deletes and reactions.")],
+  ["SEND_MESSAGE", tr("Enviadas pela API", "Sent by the API"), tr("Cópia de cada mensagem enviada por esta API, com o código dela.", "A copy of every message sent through this API, with its ID.")],
+  ["READ_RECEIPT", tr("Recibos", "Receipts"), tr("Os tiques: entregue (✓✓) e lida (✓✓ azul), e áudio ouvido.", "The ticks: delivered (✓✓), read (blue ✓✓) and audio played.")],
+  ["CONNECTION", tr("Conexão", "Connection"), tr("Conectou, caiu, reconectando, saiu pelo celular ou foi bloqueada pelo WhatsApp.", "Connected, dropped, reconnecting, logged out from the phone or banned by the server.")],
+  ["QRCODE", "QR code", tr("Cada QR novo para ler no celular, QR expirado e pareamento feito.", "Each new QR to scan on the phone, QR expired and pairing done.")],
+  ["PICTURE", tr("Foto de perfil", "Profile picture"), tr("Um contato ou grupo trocou ou tirou a foto.", "A contact or group changed or removed its picture.")],
+  ["CONTACT", tr("Contatos", "Contacts"), tr("Contato salvo ou alterado na agenda do celular, e o nome que a pessoa usa no WhatsApp.", "A contact saved or changed in the phone's address book, and the name the person uses on their profile.")],
+  ["PRESENCE", "Online/offline", tr("Um contato ficou online ou offline (\"visto por último\").", "A contact went online or offline (\"last seen\").")],
+  ["CHAT_PRESENCE", tr("Digitando", "Typing"), tr("Um contato está digitando ou gravando áudio na conversa, e conversa arquivada.", "A contact is typing or recording audio in the chat, and archived chats.")],
+  ["CALL", tr("Chamadas", "Calls"), tr("Ligação recebida, atendida ou encerrada (voz e vídeo).", "Call received, answered or ended (voice and video).")],
+  ["GROUP", tr("Grupos", "Groups"), tr("Mudanças nos grupos: nome, descrição, entrou ou saiu gente, novo admin, e quando a conta entra num grupo.", "Group changes: name, description, people joining or leaving, new admin, and when the account joins a group.")],
+  ["LABEL", tr("Etiquetas", "Labels"), tr("Etiquetas do WhatsApp Business criadas, editadas ou postas numa conversa.", "Business labels created, edited or applied to a chat.")],
+  ["NEWSLETTER", tr("Canais", "Channels"), tr("A conta entrou ou saiu de um canal do WhatsApp.", "The account joined or left a channel.")],
+  ["BUTTON_CLICK", tr("Clique em botão", "Button click"), tr("O cliente tocou num botão ou escolheu um item de lista que você mandou.", "The customer tapped a button or picked a list item you sent.")],
 ];

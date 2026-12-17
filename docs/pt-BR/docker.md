@@ -106,7 +106,7 @@ Abra o arquivo (`nano .env`) e preencha **pelo menos**:
 
 | Campo | O que é | Exemplo |
 |---|---|---|
-| `GLOBAL_API_KEY` | chave mestra da API e do painel (é a que o seu sistema usa para chamar a API) | (gerada) |
+| `GLOBAL_API_KEY` | chave mestra da API e do painel (é a que o seu sistema usa para chamar a API). **Mínimo de 32 caracteres**: o comando acima gera 44 | (gerada) |
 | `TOKEN_ENCRYPTION_KEY` | criptografa a chave de cada conexão no banco. **Nunca troque depois de usar** e guarde num cofre de senhas | (gerada) |
 | `POSTGRES_PASSWORD` | senha interna do banco | (gerada) |
 | `RABBITMQ_PASSWORD` | senha interna do RabbitMQ | (gerada) |
@@ -170,7 +170,10 @@ As tabelas do banco são criadas sozinhas na primeira subida.
 2. **URL da API:** o mesmo endereço sem `/painel/` (ex.: `http://IP-DA-VPS:8095`).
    **API Key:** a `GLOBAL_API_KEY` do `.env`.
 3. Aba **Conexões** > **Nova**: dê um nome (ex.: `comercial`). Se quiser receber os
-   eventos, preencha a URL do webhook e/ou ligue o RabbitMQ.
+   eventos, preencha a URL do webhook e/ou ligue o RabbitMQ. Se o webhook está nesta mesma
+   máquina ou numa rede privada, funciona direto (a proteção de endereços internos vem desligada).
+   Antes de ir para produção, ligue a proteção na aba **Segurança**, liberando antes o IP do webhook
+   (veja o [guia de segurança](seguranca.md#4-proteção-de-endereços-internos-ssrf)).
 4. Clique na conexão > **Conectar** > leia o **QR code** com o celular
    (WhatsApp > Aparelhos conectados > Conectar aparelho). Também dá para usar o
    **código de pareamento** informando o número.
@@ -209,6 +212,10 @@ systemctl reload caddy
 
 O painel em tempo real usa um canal aberto (SSE): o Caddy já repassa sem precisar de
 ajuste. Com **nginx**, desligue o buffer nesse caminho (`proxy_buffering off;`).
+
+> **Não deixe a `8095` aberta para a internet sem HTTPS.** Exemplos prontos de Caddy e
+> de Nginx + Certbot, e o que ajustar depois: [HTTPS com proxy
+> reverso](producao.md#https-com-proxy-reverso).
 
 ## 10. Firewall
 
@@ -288,11 +295,16 @@ Restauração e detalhes: [producao.md, Backup](producao.md#backup-e-restauraç�
 | painel abre mas não entra | confira a **URL da API** (sem `/painel/`) e a `GLOBAL_API_KEY` |
 | QR expira sem ler | são 4 QR (uns 2 minutos); peça **Conectar** de novo |
 | conexão cai e volta toda hora | aba **Diagnóstico** da conexão: mostra o motivo e o que fazer |
-| seu sistema não recebe os eventos | aba **Diagnóstico** da conexão: "webhook respondendo" e "RabbitMQ"; e o botão **Testar webhook** |
+| seu sistema não recebe os eventos | aba **Diagnóstico** da conexão: "webhook respondendo" e "RabbitMQ"; e o botão **Testar webhook**. "Endereço interno bloqueado": libere o IP do webhook na aba **Segurança** > **Endereços internos** |
+| o serviço não sobe: `GLOBAL_API_KEY ... pelo menos 32 caracteres` | gere uma chave maior (`openssl rand -base64 32`), troque no `.env` e no seu sistema |
+| a API responde `429` (muitas tentativas) | o IP errou a chave várias vezes: corrija a chave e desbloqueie na aba **Segurança** |
 | errei a `TOKEN_ENCRYPTION_KEY` | volte a chave antiga; com outra chave, as conexões precisam ser criadas de novo |
 
 Uma IA (Claude ou outra) também pode diagnosticar pelo **MCP**: ligue na aba **Servidor**
-do painel e siga as instruções de lá.
+do painel, gere a **chave do MCP** lá (a chave global não vale no MCP) e siga as instruções.
+
+Tudo sobre chaves, bloqueio de IP, endereços internos e HTTPS, com problemas e soluções, está no
+[guia de segurança](seguranca.md).
 
 ## 15. Sem o Compose: só o contêiner do serviço
 

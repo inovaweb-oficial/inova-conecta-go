@@ -1,4 +1,5 @@
-// Lê a referência da API (public/openapi.json, gerada por scripts/gen-openapi.mjs).
+// Lê a referência da API (public/openapi*.json, gerada por scripts/gen-openapi.mjs).
+import { getLang, tr } from "@/lib/i18n";
 
 export type Endpoint = {
   method: string;
@@ -11,10 +12,14 @@ export type Endpoint = {
   responses: { code: string; description: string; example?: unknown }[];
 };
 
-let cache: Promise<Endpoint[]> | null = null;
+// Um arquivo por idioma: openapi.json (inglês) e openapi.pt-BR.json.
+const cache: Partial<Record<string, Promise<Endpoint[]>>> = {};
+
+export const openapiFile = () => (getLang() === "en" ? "openapi.json" : "openapi.pt-BR.json");
 
 export function loadEndpoints(): Promise<Endpoint[]> {
-  cache ||= fetch("/painel/openapi.json")
+  const file = openapiFile();
+  return (cache[file] ||= fetch("/painel/" + file)
     .then((r) => r.json())
     .then((spec) => {
       const out: Endpoint[] = [];
@@ -37,16 +42,15 @@ export function loadEndpoints(): Promise<Endpoint[]> {
         }
       }
       return out;
-    });
-  return cache;
+    }));
 }
 
-export const AUTH_LABEL: Record<Endpoint["auth"], string> = {
-  global: "chave global",
-  conexao: "chave da conexão",
-  ambas: "global ou da conexão",
-  nenhuma: "sem chave",
-};
+export const AUTH_LABEL = (): Record<Endpoint["auth"], string> => ({
+  global: tr("chave global", "global key"),
+  conexao: tr("chave da conexão", "connection key"),
+  ambas: tr("global ou da conexão", "global or connection key"),
+  nenhuma: tr("sem chave", "no key"),
+});
 
 export const METHOD_CLASS: Record<string, string> = {
   GET: "bg-sky-500/15 text-sky-600 dark:text-sky-400 ring-sky-500/30",

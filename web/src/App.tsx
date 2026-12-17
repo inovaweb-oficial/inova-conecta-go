@@ -1,33 +1,37 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bot, ChevronDown, Compass, LayoutDashboard, LibraryBig, LogOut, Monitor, Moon, ScrollText, Server, Smartphone, Sun } from "lucide-react";
+import { Bot, ChevronDown, ShieldCheck, Compass, LayoutDashboard, LibraryBig, LogOut, Monitor, Moon, ScrollText, Server, Smartphone, Sun } from "lucide-react";
 import { auth, health } from "@/lib/api";
 import { myBuildID, onReconnected, startLive } from "@/lib/live";
 import { cn } from "@/lib/utils";
 import Login from "@/pages/Login";
 import { Credits } from "@/components/Credits";
+import { LanguagePicker } from "@/components/LanguagePicker";
+import { tr } from "@/lib/i18n";
 import Dashboard from "@/pages/Dashboard";
 import Instances from "@/pages/Instances";
 import ApiTester from "@/pages/ApiTester";
 import ApiDocs from "@/pages/ApiDocs";
 import Logs from "@/pages/Logs";
 import ServerSettings from "@/pages/ServerSettings";
+import Security from "@/pages/Security";
 
-export type Page = "dashboard" | "conexoes" | "logs" | "explorar" | "referencia" | "mcp";
+export type Page = "dashboard" | "conexoes" | "logs" | "explorar" | "referencia" | "mcp" | "seguranca";
 
-const NAV: { page: Page; label: string; icon: React.ReactNode }[] = [
-  { page: "dashboard", label: "Início", icon: <LayoutDashboard className="size-4" /> },
-  { page: "conexoes", label: "Conexões", icon: <Smartphone className="size-4" /> },
-  { page: "mcp", label: "Servidor", icon: <Bot className="size-4" /> },
+const NAV = (): { page: Page; label: string; icon: React.ReactNode }[] => [
+  { page: "dashboard", label: tr("Início", "Home"), icon: <LayoutDashboard className="size-4" /> },
+  { page: "conexoes", label: tr("Conexões", "Connections"), icon: <Smartphone className="size-4" /> },
+  { page: "mcp", label: tr("Servidor", "Server"), icon: <Bot className="size-4" /> },
+  { page: "seguranca", label: tr("Segurança", "Security"), icon: <ShieldCheck className="size-4" /> },
   { page: "logs", label: "Logs", icon: <ScrollText className="size-4" /> },
-  { page: "explorar", label: "Explorar API", icon: <Compass className="size-4" /> },
-  { page: "referencia", label: "Referência", icon: <LibraryBig className="size-4" /> },
+  { page: "explorar", label: tr("Explorar API", "Explore API"), icon: <Compass className="size-4" /> },
+  { page: "referencia", label: tr("Referência", "Reference"), icon: <LibraryBig className="size-4" /> },
 ];
 
 const pageFromHash = (): Page => {
   const h = location.hash.replace(/^#\/?/, "").split("/")[0] as Page;
   if (h === ("servidor" as string)) return "mcp"; // endereço antigo
-  return NAV.some((n) => n.page === h) ? h : "dashboard";
+  return NAV().some((n) => n.page === h) ? h : "dashboard";
 };
 
 type Theme = "claro" | "escuro" | "sistema";
@@ -88,13 +92,13 @@ export default function App() {
             <img src="/painel/logo.svg" alt="" className="size-8" />
             <span className="hidden text-left leading-tight xl:block">
               <span className="block font-extrabold gradient-text">Inova Conecta Go</span>
-              <span className="block text-[11px] text-muted-foreground">{version ? `versão ${version}` : "painel"}</span>
+              <span className="block text-[11px] text-muted-foreground">{version ? tr(`versão ${version}`, `version ${version}`) : tr("painel", "panel")}</span>
             </span>
           </button>
 
           {/* abas centrais */}
           <nav className="mx-auto flex min-w-0 items-center gap-1 overflow-x-auto rounded-full border border-border bg-muted/60 p-1">
-            {NAV.map((n) => (
+            {NAV().map((n) => (
               <button key={n.page} onClick={() => go(n.page)} title={n.label} aria-label={n.label}
                 className={cn("relative flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-semibold transition xl:px-4",
                   page === n.page ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
@@ -113,8 +117,8 @@ export default function App() {
 
       {newPanel && (
         <div className="flex flex-none items-center justify-center gap-3 bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">
-          Há uma versão nova do painel.
-          <button onClick={() => location.reload()} className="rounded-full bg-white/20 px-3 py-0.5 hover:bg-white/30">Atualizar agora</button>
+          {tr("Há uma versão nova do painel.", "A new version of the panel is available.")}
+          <button onClick={() => location.reload()} className="rounded-full bg-white/20 px-3 py-0.5 hover:bg-white/30">{tr("Atualizar agora", "Update now")}</button>
         </div>
       )}
 
@@ -125,6 +129,7 @@ export default function App() {
             {page === "conexoes" && <Instances onUnauthorized={logout} />}
             {page === "logs" && <Logs />}
             {page === "mcp" && <ServerSettings />}
+            {page === "seguranca" && <Security />}
             {page === "explorar" && <ApiTester />}
             {page === "referencia" && <ApiDocs />}
           </motion.div>
@@ -159,7 +164,7 @@ function AccountMenu({ onLogout }: { onLogout: () => void }) {
       <button onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open}
         className="flex items-center gap-2 rounded-full border border-border bg-card py-1 pl-1 pr-3 text-sm font-semibold transition hover:border-primary/50">
         <span className="grid size-7 place-items-center rounded-full bg-gradient-to-br from-primary to-accent text-[11px] font-extrabold text-white">IC</span>
-        <span className="hidden md:inline">Conta</span>
+        <span className="hidden md:inline">{tr("Conta", "Account")}</span>
         <ChevronDown className={cn("size-4 text-muted-foreground transition", open && "rotate-180")} />
       </button>
       <AnimatePresence>
@@ -169,14 +174,14 @@ function AccountMenu({ onLogout }: { onLogout: () => void }) {
             <div className="flex items-center gap-3 border-b border-border p-4">
               <div className="grid size-9 place-items-center rounded-xl bg-primary/10 text-primary"><Server className="size-4" /></div>
               <div className="min-w-0">
-                <p className="text-xs text-muted-foreground">Conectado ao servidor</p>
+                <p className="text-xs text-muted-foreground">{tr("Conectado ao servidor", "Connected to server")}</p>
                 <p className="truncate text-sm font-semibold">{server}</p>
               </div>
             </div>
             <div className="p-3">
-              <p className="px-1 pb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">Aparência</p>
+              <p className="px-1 pb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">{tr("Aparência", "Appearance")}</p>
               <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
-                {([["claro", <Sun className="size-4" />, "Claro"], ["escuro", <Moon className="size-4" />, "Escuro"], ["sistema", <Monitor className="size-4" />, "Sistema"]] as const).map(([t, icon, label]) => (
+                {([["claro", <Sun className="size-4" />, tr("Claro", "Light")], ["escuro", <Moon className="size-4" />, tr("Escuro", "Dark")], ["sistema", <Monitor className="size-4" />, tr("Sistema", "System")]] as const).map(([t, icon, label]) => (
                   <button key={t} onClick={() => pick(t)}
                     className={cn("flex flex-col items-center gap-1 rounded-lg py-2 text-xs font-semibold transition",
                       theme === t ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-foreground")}>
@@ -185,9 +190,13 @@ function AccountMenu({ onLogout }: { onLogout: () => void }) {
                 ))}
               </div>
             </div>
+            <div className="px-3 pb-3">
+              <p className="px-1 pb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">{tr("Idioma", "Language")}</p>
+              <LanguagePicker vertical />
+            </div>
             <button role="menuitem" onClick={onLogout}
               className="flex w-full items-center gap-2 border-t border-border px-4 py-3 text-sm font-semibold text-danger transition hover:bg-danger/5">
-              <LogOut className="size-4" />Sair do painel
+              <LogOut className="size-4" />{tr("Sair do painel", "Sign out")}
             </button>
           </motion.div>
         )}

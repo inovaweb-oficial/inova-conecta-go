@@ -22,6 +22,8 @@ type serverSettings struct {
 	MCPReadOnly bool `json:"mcpReadOnly"`
 	// Mensagens por fila do RabbitMQ (0 = sem limite). Passou: descarta as mais antigas.
 	QueueMaxLength int `json:"queueMaxLength"`
+	// Chave própria do MCP (sem revelar a chave).
+	MCPKey serverconf.MCPKeyInfo `json:"mcpKey"`
 }
 
 // serverSettingsInput: campo ausente mantém o valor atual.
@@ -35,7 +37,7 @@ func (s *Server) currentSettings() serverSettings {
 	if s.flags == nil {
 		return serverSettings{MCPEnabled: s.info.MCP, MCPReadOnly: s.info.MCPReadOnly}
 	}
-	return serverSettings{MCPEnabled: s.flags.MCPEnabled(), MCPReadOnly: s.flags.MCPReadOnly(), QueueMaxLength: s.flags.QueueMaxLength()}
+	return serverSettings{MCPEnabled: s.flags.MCPEnabled(), MCPReadOnly: s.flags.MCPReadOnly(), QueueMaxLength: s.flags.QueueMaxLength(), MCPKey: s.flags.MCPKey()}
 }
 
 func (s *Server) getServerSettings(w http.ResponseWriter, _ *http.Request) {
@@ -90,4 +92,48 @@ func (s *Server) putServerSettings(w http.ResponseWriter, r *http.Request) {
 		s.log.Info("limite das filas do RabbitMQ alterado pelo painel/API", "max_mensagens_por_fila", n)
 	}
 	writeJSON(w, http.StatusOK, s.currentSettings())
+}
+
+// ---------- chave do MCP ----------
+// Separada da GLOBAL_API_KEY: o /mcp não aceita a global. Gerar uma nova
+// invalida a anterior na hora; revogar deixa o MCP só com chaves de conexão.
+// Nada disso reinicia o serviço nem afeta a API.
+
+func (s *Server) getMCPKey(w http.ResponseWriter, _ *http.Request) {
+	if s.flags == nil {
+		writeError(w, http.StatusNotImplemented, "chave do MCP indisponível")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.flags.MCPKey())
+}
+
+// newMCPKey gera (ou troca) a chave do MCP e a devolve uma única vez.
+func (s *Server) newMCPKey(w http.ResponseWriter, r *http.Request) {
+	if s.flags == nil {
+		writeError(w, http.StatusNotImplemented, "chave do MCP indisponível")
+		return
+	}
+	replaced := s.flags.MCPKey().Configured
+	key, err := s.flags.NewMCPKey(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.log.Info("chave do MCP gerada pelo painel/API", "substituiu_a_anterior", replaced)
+	info := s.flags.MCPKey()
+	writeJSON(w, http.StatusCreated, map[string]any{"key": key, "createdAt": info.CreatedAt, "hint": info.Hint, "replaced": replaced})
+}
+
+func (s *Server) revokeMCPKey(w http.ResponseWriter, r *http.Request) {
+	if s.flags == nil {
+		writeError(w, http.StatusNotImplemented, "chave do MCP indisponível")
+		return
+	}
+	had := s.flags.MCPKey().Configured
+	if err := s.flags.RevokeMCPKey(r.Context()); err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.log.Info("chave do MCP revogada pelo painel/API", "havia_chave", had)
+	writeJSON(w, http.StatusOK, map[string]bool{"revoked": had})
 }

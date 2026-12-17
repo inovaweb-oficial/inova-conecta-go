@@ -29,7 +29,7 @@ type porConexao struct {
 }
 
 type logsIn struct {
-	Conexao string `json:"conexao,omitempty" jsonschema:"nome ou ID da conexão; vazio = todas (só com a chave global)"`
+	Conexao string `json:"conexao,omitempty" jsonschema:"nome ou ID da conexão; vazio = todas (só com a chave do MCP)"`
 	Nivel   string `json:"nivel,omitempty" jsonschema:"nível mínimo: debug, info, warn ou error (padrão info)"`
 	Busca   string `json:"busca,omitempty" jsonschema:"trecho para procurar no texto"`
 	Periodo string `json:"periodo,omitempty" jsonschema:"janela de tempo como 15m, 1h, 6h (padrão 1h)"`
@@ -117,7 +117,7 @@ func (s *Server) registerTools(srv *mcp.Server, readOnlyMode bool) {
 
 	// Leitura
 	mcp.AddTool(srv, &mcp.Tool{Name: "status_servidor", Title: "Status do servidor", Annotations: readOnly,
-		Description: "Versão, tempo no ar, memória, conexões por status, RabbitMQ, eventos parados na fila e configurações do servidor. Só com a chave global."},
+		Description: "Versão, tempo no ar, memória, conexões por status, RabbitMQ, eventos parados na fila e configurações do servidor. Só com a chave do MCP."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ vazio) (*mcp.CallToolResult, any, error) {
 			st, b, err := s.call(ctx, http.MethodGet, "/server/status", nil)
 			return s.result(ctx, "status_servidor", "", st, b, err)
@@ -188,7 +188,7 @@ func (s *Server) registerTools(srv *mcp.Server, readOnlyMode bool) {
 		})
 
 	mcp.AddTool(srv, &mcp.Tool{Name: "ver_fila_saida", Title: "Eventos parados", Annotations: readOnly,
-		Description: "Eventos que não chegaram ao webhook ou ao RabbitMQ e esperam na fila de saída (por conexão e destino), com o último erro. Só com a chave global."},
+		Description: "Eventos que não chegaram ao webhook ou ao RabbitMQ e esperam na fila de saída (por conexão e destino), com o último erro. Só com a chave do MCP."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in porConexao) (*mcp.CallToolResult, any, error) {
 			path := "/outbox"
 			if in.Conexao != "" {
@@ -223,27 +223,27 @@ func (s *Server) registerTools(srv *mcp.Server, readOnlyMode bool) {
 			return s.result(ctx, "conferir_numeros", inst.Name, st, b, err)
 		})
 
-	// Servidor (leitura; as rotas exigem a chave global)
+	// Servidor (leitura; as rotas exigem a chave do MCP)
 	mcp.AddTool(srv, &mcp.Tool{Name: "ver_recursos", Title: "CPU, memória e disco", Annotations: readOnly,
-		Description: "Uso de CPU e memória do serviço, do contêiner (limites do Docker) e da máquina, e espaço em disco. Só com a chave global."},
+		Description: "Uso de CPU e memória do serviço, do contêiner (limites do Docker) e da máquina, e espaço em disco. Só com a chave do MCP."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ vazio) (*mcp.CallToolResult, any, error) {
 			st, b, err := s.call(ctx, http.MethodGet, "/server/resources", nil)
 			return s.result(ctx, "ver_recursos", "", st, b, err)
 		})
 	mcp.AddTool(srv, &mcp.Tool{Name: "ver_filas_rabbitmq", Title: "Filas do RabbitMQ", Annotations: readOnly,
-		Description: "Filas do RabbitMQ com mensagens (total, prontas, sem confirmação), consumidores e estado, as maiores primeiro, e o limite por fila. consumers 0 com mensagens acumulando = ninguém lendo. Só com a chave global."},
+		Description: "Filas do RabbitMQ com mensagens (total, prontas, sem confirmação), consumidores e estado, as maiores primeiro, e o limite por fila. consumers 0 com mensagens acumulando = ninguém lendo. Só com a chave do MCP."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ vazio) (*mcp.CallToolResult, any, error) {
 			st, b, err := s.call(ctx, http.MethodGet, "/server/queues", nil)
 			return s.result(ctx, "ver_filas_rabbitmq", "", st, b, err)
 		})
 	mcp.AddTool(srv, &mcp.Tool{Name: "ver_configuracoes_servidor", Title: "Configurações do servidor", Annotations: readOnly,
-		Description: "Configurações do servidor que mudam sem reiniciar: MCP ligado/só leitura e limite de mensagens por fila do RabbitMQ. Só com a chave global."},
+		Description: "Configurações do servidor que mudam sem reiniciar: MCP ligado/só leitura e limite de mensagens por fila do RabbitMQ. Só com a chave do MCP."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ vazio) (*mcp.CallToolResult, any, error) {
 			st, b, err := s.call(ctx, http.MethodGet, "/server/settings", nil)
 			return s.result(ctx, "ver_configuracoes_servidor", "", st, b, err)
 		})
 	mcp.AddTool(srv, &mcp.Tool{Name: "ver_auditoria_mcp", Title: "Auditoria do MCP", Annotations: readOnly,
-		Description: "Tudo o que a IA fez pelo MCP (ferramenta, conexão, quem chamou, resultado, quando), mais recentes primeiro. Guardado por 90 dias. Só com a chave global."},
+		Description: "Tudo o que a IA fez pelo MCP (ferramenta, conexão, quem chamou, resultado, quando), mais recentes primeiro. Guardado por 90 dias. Só com a chave do MCP."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in auditoriaIn) (*mcp.CallToolResult, any, error) {
 			limit := in.Limite
 			if limit <= 0 {
@@ -263,7 +263,7 @@ func (s *Server) registerTools(srv *mcp.Server, readOnlyMode bool) {
 
 	// Alteração
 	mcp.AddTool(srv, &mcp.Tool{Name: "criar_conexao", Title: "Criar conexão", Annotations: change,
-		Description: "Cria uma conexão (só com a chave global). Depois use conectar para gerar o QR. A chave criada não é mostrada aqui: veja no painel."},
+		Description: "Cria uma conexão (só com a chave do MCP). Depois use conectar para gerar o QR. A chave criada não é mostrada aqui: veja no painel."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in criarIn) (*mcp.CallToolResult, any, error) {
 			body := map[string]any{"name": in.Nome, "tenant": in.Empresa, "webhookUrl": in.Webhook, "events": in.Eventos, "rabbitmq": in.RabbitMQ}
 			st, b, err := s.call(ctx, http.MethodPost, "/instances", body)
@@ -358,7 +358,7 @@ func (s *Server) registerTools(srv *mcp.Server, readOnlyMode bool) {
 		})
 
 	mcp.AddTool(srv, &mcp.Tool{Name: "alterar_configuracoes_servidor", Title: "Alterar configurações do servidor", Annotations: change,
-		Description: "Troca, na hora e sem reiniciar, as configurações do servidor: limiteFilas = máximo de mensagens por fila do RabbitMQ (0 = sem limite; passou, o RabbitMQ descarta só as mais antigas). Ligar/desligar o MCP e o só leitura NÃO é possível por aqui (só no painel). Só com a chave global."},
+		Description: "Troca, na hora e sem reiniciar, as configurações do servidor: limiteFilas = máximo de mensagens por fila do RabbitMQ (0 = sem limite; passou, o RabbitMQ descarta só as mais antigas). Ligar/desligar o MCP e o só leitura NÃO é possível por aqui (só no painel). Só com a chave do MCP."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in servidorConfigIn) (*mcp.CallToolResult, any, error) {
 			if in.LimiteFilas == nil {
 				return errResult("informe o que mudar (ex.: limiteFilas)"), nil, nil
@@ -369,14 +369,14 @@ func (s *Server) registerTools(srv *mcp.Server, readOnlyMode bool) {
 
 	// Destrutivas (dois passos, confirmação SÓ na conversa)
 	mcp.AddTool(srv, &mcp.Tool{Name: "esvaziar_fila", Title: "Esvaziar fila do RabbitMQ", Annotations: destructive,
-		Description: "AÇÃO DESTRUTIVA: apaga todas as mensagens prontas de UMA fila do RabbitMQ (a fila continua existindo; não dá para desfazer). A primeira chamada só devolve um resumo e um código; mostre ao usuário e, com a autorização dele, chame de novo com confirmacao. Só com a chave global."},
+		Description: "AÇÃO DESTRUTIVA: apaga todas as mensagens prontas de UMA fila do RabbitMQ (a fila continua existindo; não dá para desfazer). A primeira chamada só devolve um resumo e um código; mostre ao usuário e, com a autorização dele, chame de novo com confirmacao. Só com a chave do MCP."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in filaIn) (*mcp.CallToolResult, any, error) {
 			name := strings.TrimSpace(in.Fila)
 			if name == "" {
 				return errResult("informe a fila (veja ver_filas_rabbitmq)"), nil, nil
 			}
 			if callerOf(ctx).instanceID != "" {
-				return errResult("esvaziar fila só com a chave global"), nil, nil
+				return errResult("esvaziar fila só com a chave do MCP"), nil, nil
 			}
 			if ok, res := s.needConfirmTarget(ctx, "esvaziar_fila", "fila:"+name, name, "Fila", in.Confirmacao,
 				"esvaziar a fila "+name+" do RabbitMQ (todas as mensagens prontas são apagadas)"); !ok {
@@ -386,10 +386,10 @@ func (s *Server) registerTools(srv *mcp.Server, readOnlyMode bool) {
 			return s.result(ctx, "esvaziar_fila", name, st, b, err)
 		})
 	mcp.AddTool(srv, &mcp.Tool{Name: "reiniciar_servico", Title: "Reiniciar o serviço", Annotations: destructive,
-		Description: "AÇÃO DESTRUTIVA: reinicia o Inova Conecta Go (o serviço se encerra e o Docker o sobe de novo; as conexões caem por alguns segundos e voltam sozinhas). A primeira chamada só devolve um resumo e um código; mostre ao usuário e, com a autorização dele, chame de novo com confirmacao. Só com a chave global."},
+		Description: "AÇÃO DESTRUTIVA: reinicia o Inova Conecta Go (o serviço se encerra e o Docker o sobe de novo; as conexões caem por alguns segundos e voltam sozinhas). A primeira chamada só devolve um resumo e um código; mostre ao usuário e, com a autorização dele, chame de novo com confirmacao. Só com a chave do MCP."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in confirmaIn) (*mcp.CallToolResult, any, error) {
 			if callerOf(ctx).instanceID != "" {
-				return errResult("reiniciar o serviço só com a chave global"), nil, nil
+				return errResult("reiniciar o serviço só com a chave do MCP"), nil, nil
 			}
 			if ok, res := s.needConfirmTarget(ctx, "reiniciar_servico", "servidor", "Inova Conecta Go", "Servidor", in.Confirmacao,
 				"reiniciar o serviço (todas as conexões caem por alguns segundos e voltam sozinhas)"); !ok {

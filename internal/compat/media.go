@@ -321,7 +321,7 @@ func (h *Handler) sendSticker(w http.ResponseWriter, r *http.Request, inst insta
 	}
 	up, err := p.client.Upload(ctx, data, whatsmeow.MediaImage)
 	if err != nil {
-		h.failErr(w, err)
+		h.failSend(w, err)
 		return
 	}
 	msg := &waE2E.Message{StickerMessage: &waE2E.StickerMessage{

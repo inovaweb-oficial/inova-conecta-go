@@ -37,6 +37,36 @@ func TestPanelRoutes(t *testing.T) {
 	}
 }
 
+func TestPanelSecurityHeaders(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(mux)
+	paths := []string{"/painel/", "/painel/index.html", "/painel/openapi.json", "/painel/logo.svg", "/painel/assets/" + BuildID()}
+	for _, p := range paths {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
+		// index.html é redirecionado para /painel/ pelo FileServer: o redirecionamento também leva os cabeçalhos.
+		if rec.Code != http.StatusOK && !(p == "/painel/index.html" && rec.Code == http.StatusMovedPermanently) {
+			t.Fatalf("%s: %d", p, rec.Code)
+		}
+		h := rec.Header()
+		if h.Get("X-Frame-Options") != "DENY" || h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Referrer-Policy") != "no-referrer" {
+			t.Fatalf("%s: cabeçalhos de segurança faltando: %v", p, h)
+		}
+		csp := h.Get("Content-Security-Policy")
+		if csp != contentSecurityPolicy {
+			t.Fatalf("%s: CSP %q", p, csp)
+		}
+		for _, want := range []string{"default-src 'self'", "script-src 'self';", "connect-src *", "object-src 'none'", "frame-ancestors 'none'", "base-uri 'self'"} {
+			if !strings.Contains(csp, want) {
+				t.Fatalf("%s: CSP sem %q", p, want)
+			}
+		}
+		if strings.Contains(csp, "'unsafe-eval'") || strings.Contains(csp, "script-src 'self' 'unsafe-inline'") {
+			t.Fatalf("%s: CSP não pode liberar script embutido", p)
+		}
+	}
+}
+
 func TestPanelCacheAndBuildID(t *testing.T) {
 	mux := http.NewServeMux()
 	Register(mux)

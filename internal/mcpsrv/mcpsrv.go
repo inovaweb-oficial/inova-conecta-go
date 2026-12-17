@@ -38,10 +38,12 @@ type Options struct {
 	Audit *mcpaudit.Store
 }
 
-// Flags é a chave de liga/desliga do MCP.
+// Flags é a chave de liga/desliga do MCP e a chave própria dele.
 type Flags interface {
 	MCPEnabled() bool
 	MCPReadOnly() bool
+	// CheckMCPKey confere a chave do MCP (gerada no painel; separada da GLOBAL_API_KEY).
+	CheckMCPKey(key string) bool
 }
 
 // Server é o servidor MCP.
@@ -61,8 +63,9 @@ type ctxKey struct{}
 
 // caller é quem está usando o MCP.
 type caller struct {
-	key        string
-	instanceID string // vazio = chave global
+	key        string // chave que chegou (identifica o código de confirmação)
+	apiKey     string // chave usada nas chamadas à API por dentro
+	instanceID string // vazio = chave do MCP (acesso total)
 }
 
 func New(repo *instances.Repository, log *slog.Logger, opts Options) *Server {
@@ -110,16 +113,25 @@ func (s *Server) auth(next http.Handler) http.Handler {
 			key = r.Header.Get("apikey")
 		}
 		key = strings.TrimSpace(key)
-		c := caller{key: key}
+		c := caller{key: key, apiKey: key}
 		switch {
 		case key == "":
-			http.Error(w, `{"error":"chave de acesso ausente"}`, http.StatusUnauthorized)
+			mcpError(w, http.StatusUnauthorized, "chave de acesso ausente")
 			return
+		case s.opts.Flags.CheckMCPKey(key):
+			// Chave do MCP: acesso total. Por dentro, as ferramentas chamam a API
+			// com a chave global, que nunca sai do servidor.
+			c.apiKey = s.opts.GlobalKey
 		case subtle.ConstantTimeCompare([]byte(key), []byte(s.opts.GlobalKey)) == 1:
+			// A chave global não vale aqui: se vazar para uma IA, trocar exige
+			// reiniciar e derruba a API. A do MCP é revogada no painel, sem reiniciar.
+			s.log.Warn("tentativa de usar a chave global no MCP")
+			mcpError(w, http.StatusUnauthorized, "a chave global não vale no MCP: use a chave do MCP (gere no painel, aba Servidor) ou a chave de uma conexão")
+			return
 		default:
 			inst, err := s.repo.FindByToken(r.Context(), key)
 			if err != nil {
-				http.Error(w, `{"error":"chave de acesso inválida"}`, http.StatusUnauthorized)
+				mcpError(w, http.StatusUnauthorized, "chave de acesso inválida")
 				return
 			}
 			c.instanceID = inst.ID
@@ -164,7 +176,7 @@ func (s *Server) call(ctx context.Context, method, path string, body any, key ..
 	if err != nil {
 		return 0, nil, err
 	}
-	k := callerOf(ctx).key
+	k := callerOf(ctx).apiKey
 	if len(key) > 0 {
 		k = key[0]
 	}
@@ -242,7 +254,7 @@ func (s *Server) audit(ctx context.Context, tool, instance, outcome string) {
 func (s *Server) callerName(ctx context.Context) string {
 	c := callerOf(ctx)
 	if c.instanceID == "" {
-		return "chave global"
+		return "chave do MCP"
 	}
 	if inst, err := s.repo.Get(ctx, c.instanceID); err == nil {
 		return "chave da conexão " + inst.Name
@@ -343,7 +355,14 @@ func (s *Server) needConfirmTarget(ctx context.Context, tool, targetID, targetNa
 const instructions = `Servidor MCP do Inova Conecta Go: conexões de WhatsApp (aparelho conectado) usadas por um sistema de atendimento.
 Para investigar um problema de conexão, comece por diagnosticar_conexao (checklist com o que fazer), depois ver_logs e ver_historico.
 Status: connected (no ar), qr (esperando QR), reconnecting (caiu e está voltando), disconnected (parada), logged_out (saiu pelo celular: precisa parear de novo), qr_expired (4 QR sem leitura: pedir conectar de novo).
-Servidor (só com a chave global): ver_recursos (CPU, memória, disco), ver_filas_rabbitmq (tamanho, consumidores, mensagens paradas), ver_configuracoes_servidor / alterar_configuracoes_servidor (ex.: limite das filas), ver_auditoria_mcp (tudo o que a IA fez).
+Servidor (só com a chave do MCP): ver_recursos (CPU, memória, disco), ver_filas_rabbitmq (tamanho, consumidores, mensagens paradas), ver_configuracoes_servidor / alterar_configuracoes_servidor (ex.: limite das filas), ver_auditoria_mcp (tudo o que a IA fez).
 Ações destrutivas (gerar_nova_chave, sair_do_aparelho, apagar_conexao, esvaziar_fila, reiniciar_servico) pedem um código de confirmação: mostre o resumo ao usuário NA CONVERSA e só chame de novo com o código depois da autorização dele (não existe passo no painel).
 Fila cheia quase sempre é consumidor parado (consumers 0): avise o usuário antes de sugerir esvaziar.
 Nunca invente números de telefone para mensagem de teste: peça ao usuário.`
+
+// mcpError responde um erro em JSON (o texto vai escapado).
+func mcpError(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}

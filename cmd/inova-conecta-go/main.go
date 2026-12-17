@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
+	"inova-conecta-go/internal/authguard"
 	"inova-conecta-go/internal/compat"
 	"inova-conecta-go/internal/config"
 	"inova-conecta-go/internal/database"
@@ -21,6 +23,7 @@ import (
 	"inova-conecta-go/internal/mcpaudit"
 	"inova-conecta-go/internal/mcpsrv"
 	"inova-conecta-go/internal/media"
+	"inova-conecta-go/internal/netguard"
 	"inova-conecta-go/internal/outbound"
 	"inova-conecta-go/internal/panel"
 	"inova-conecta-go/internal/queuelimit"
@@ -35,6 +38,13 @@ var version = "dev"
 func main() {
 	cfg, err := config.Load()
 	if err != nil {
+		slog.Error("configuração inválida", "erro", err)
+		os.Exit(1)
+	}
+	// Bloqueio de endereços internos (SSRF) em tudo o que o servidor busca a
+	// partir de URLs da API; OUTBOUND_ALLOW_NETWORKS libera redes de confiança.
+	netguard.SetEnabled(cfg.OutboundProtection) // padrão: desligada (o painel liga)
+	if err := netguard.Configure(cfg.OutboundAllowNetworks); err != nil {
 		slog.Error("configuração inválida", "erro", err)
 		os.Exit(1)
 	}
@@ -153,6 +163,14 @@ func main() {
 		go limiter.Run(ctx, time.Minute)
 	}
 	api.SetQueueLimiter(limiter)
+
+	// Limite de tentativas com chave errada (regras no banco, trocadas pelo painel).
+	guard, err := authguard.New(ctx, db, cfg.TrustedProxies, log)
+	if err != nil {
+		log.Error("configuração inválida", "erro", err)
+		os.Exit(1)
+	}
+	api.SetGuard(guard, strings.TrimSpace(cfg.TrustedProxies) != "")
 	api.SetLive(hub)
 
 	// Auditoria do MCP (90 dias) e reinício pedido pela API/MCP: encerra com

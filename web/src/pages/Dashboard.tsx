@@ -7,6 +7,7 @@ import { MagicCard } from "@/components/magicui/magic-card";
 import { NumberTicker } from "@/components/magicui/number-ticker";
 import { BlurFade } from "@/components/magicui/blur-fade";
 import type { Page } from "@/App";
+import { fmtNumber, tr } from "@/lib/i18n";
 
 export default function Dashboard({ go, onUnauthorized }: { go: (p: Page) => void; onUnauthorized: () => void }) {
   const [list, setList] = useState<Instance[] | null>(null);
@@ -31,17 +32,17 @@ export default function Dashboard({ go, onUnauthorized }: { go: (p: Page) => voi
   const problems = all.filter((i) => ["logged_out", "qr_expired", "banned", "replaced"].includes(i.status)).length;
 
   const stats = [
-    { label: "Conexões", value: all.length, icon: <Smartphone className="size-5" />, color: "from-primary to-accent" },
-    { label: "Conectadas", value: online, icon: <Wifi className="size-5" />, color: "from-emerald-500 to-teal-500" },
-    { label: "Aguardando pareamento", value: pairing, icon: <QrCode className="size-5" />, color: "from-amber-500 to-orange-500" },
-    { label: "Precisam de atenção", value: problems, icon: <AlertTriangle className="size-5" />, color: "from-rose-500 to-red-500" },
+    { label: tr("Conexões", "Connections"), value: all.length, icon: <Smartphone className="size-5" />, color: "from-primary to-accent" },
+    { label: tr("Conectadas", "Connected"), value: online, icon: <Wifi className="size-5" />, color: "from-emerald-500 to-teal-500" },
+    { label: tr("Aguardando pareamento", "Waiting for pairing"), value: pairing, icon: <QrCode className="size-5" />, color: "from-amber-500 to-orange-500" },
+    { label: tr("Precisam de atenção", "Need attention"), value: problems, icon: <AlertTriangle className="size-5" />, color: "from-rose-500 to-red-500" },
   ];
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
       <BlurFade inView>
         <h1 className="text-2xl font-extrabold tracking-tight">Dashboard</h1>
-        <p className="text-muted-foreground">Visão geral das conexões deste servidor.</p>
+        <p className="text-muted-foreground">{tr("Visão geral das conexões deste servidor.", "Overview of this server's connections.")}</p>
       </BlurFade>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -67,10 +68,10 @@ export default function Dashboard({ go, onUnauthorized }: { go: (p: Page) => voi
           <AlertTriangle className="mt-0.5 size-5 flex-none text-warning" />
           <div>
             <p className="font-semibold">
-              {server.queueLimit.atLimit.length === 1 ? "1 fila do RabbitMQ chegou ao limite" : `${server.queueLimit.atLimit.length} filas do RabbitMQ chegaram ao limite`}
-              {" "}({server.queueLimit.limit.toLocaleString("pt-BR")} mensagens): as mais antigas estão sendo descartadas.
+              {server.queueLimit.atLimit.length === 1 ? tr("1 fila do RabbitMQ chegou ao limite", "1 RabbitMQ queue reached the limit") : tr(`${server.queueLimit.atLimit.length} filas do RabbitMQ chegaram ao limite`, `${server.queueLimit.atLimit.length} RabbitMQ queues reached the limit`)}
+              {" "}({fmtNumber(server.queueLimit.limit)} {tr("mensagens): as mais antigas estão sendo descartadas.", "messages): the oldest ones are being dropped.")}
             </p>
-            <p className="text-muted-foreground">{server.queueLimit.atLimit.slice(0, 3).map((q) => q.name).join(", ")}{server.queueLimit.atLimit.length > 3 ? "…" : ""} · veja em Servidor.</p>
+            <p className="text-muted-foreground">{server.queueLimit.atLimit.slice(0, 3).map((q) => q.name).join(", ")}{server.queueLimit.atLimit.length > 3 ? "…" : ""} · {tr("veja em Servidor.", "see Server.")}</p>
           </div>
         </Panel>
       )}
@@ -78,18 +79,18 @@ export default function Dashboard({ go, onUnauthorized }: { go: (p: Page) => voi
       {server && (
         <BlurFade delay={0.12} inView>
           <Panel className="flex flex-wrap items-center gap-x-8 gap-y-3 px-5 py-4 text-sm">
-            <span className="flex items-center gap-2 font-bold"><Server className="size-4 text-primary" />Servidor</span>
-            <Stat label="Versão" value={server.version} />
-            <Stat label="No ar há" value={server.uptime} />
-            <Stat label="RabbitMQ" value={!server.rabbitmq.configured ? "não configurado" : server.rabbitmq.connected ? "conectado" : "sem conexão"}
+            <span className="flex items-center gap-2 font-bold"><Server className="size-4 text-primary" />{tr("Servidor", "Server")}</span>
+            <Stat label={tr("Versão", "Version")} value={server.version} />
+            <Stat label={tr("No ar há", "Uptime")} value={server.uptime} />
+            <Stat label="RabbitMQ" value={!server.rabbitmq.configured ? tr("não configurado", "not configured") : server.rabbitmq.connected ? tr("conectado", "connected") : tr("sem conexão", "disconnected")}
               tone={!server.rabbitmq.configured ? "muted" : server.rabbitmq.connected ? "ok" : "warn"} />
-            <Stat label="Eventos parados" value={String(server.outboxPending)} tone={server.outboxPending ? "warn" : "ok"} />
+            <Stat label={tr("Eventos parados", "Pending events")} value={String(server.outboxPending)} tone={server.outboxPending ? "warn" : "ok"} />
             {server.rabbitmq.configured && (
-              <Stat label="Limite das filas" value={server.queueLimit?.limit ? `${server.queueLimit.limit.toLocaleString("pt-BR")}/fila` : "sem limite"}
+              <Stat label={tr("Limite das filas", "Queue limit")} value={server.queueLimit?.limit ? tr(`${fmtNumber(server.queueLimit.limit)}/fila`, `${fmtNumber(server.queueLimit.limit)}/queue`) : tr("sem limite", "no limit")}
                 tone={server.queueLimit?.atLimit?.length ? "warn" : server.queueLimit?.limit ? "ok" : "muted"} />
             )}
-            <Stat label="ffmpeg" value={server.settings.ffmpeg ? "disponível" : "ausente"} tone={server.settings.ffmpeg ? "ok" : "warn"} />
-            <Stat label="MCP" value={server.settings.mcp ? (server.settings.mcpReadOnly ? "ligado (só leitura)" : "ligado") : "desligado"} tone={server.settings.mcp ? "ok" : "muted"} />
+            <Stat label="ffmpeg" value={server.settings.ffmpeg ? tr("disponível", "available") : tr("ausente", "missing")} tone={server.settings.ffmpeg ? "ok" : "warn"} />
+            <Stat label="MCP" value={server.settings.mcp ? (server.settings.mcpReadOnly ? tr("ligado (só leitura)", "on (read-only)") : tr("ligado", "on")) : tr("desligado", "off")} tone={server.settings.mcp ? "ok" : "muted"} />
           </Panel>
         </BlurFade>
       )}
@@ -98,10 +99,10 @@ export default function Dashboard({ go, onUnauthorized }: { go: (p: Page) => voi
         <BlurFade className="lg:col-span-2" delay={0.15} inView>
           <Panel className="p-5">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-bold">Conexões</h2>
-              <Button variant="ghost" size="sm" onClick={() => go("conexoes")}>Ver todas <ArrowRight className="size-4" /></Button>
+              <h2 className="text-lg font-bold">{tr("Conexões", "Connections")}</h2>
+              <Button variant="ghost" size="sm" onClick={() => go("conexoes")}>{tr("Ver todas", "View all")} <ArrowRight className="size-4" /></Button>
             </div>
-            {all.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Nenhuma conexão ainda.</p>}
+            {all.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">{tr("Nenhuma conexão ainda.", "No connections yet.")}</p>}
             <ul className="divide-y divide-border">
               {all.slice(0, 8).map((i) => {
                 const st = statusOf(i);
@@ -113,7 +114,7 @@ export default function Dashboard({ go, onUnauthorized }: { go: (p: Page) => voi
                       </div>
                       <div className="min-w-0">
                         <p className="truncate font-semibold">{i.name}</p>
-                        <p className="truncate text-xs text-muted-foreground">{[numberOf(i) && "+" + numberOf(i), i.tenant].filter(Boolean).join(" · ") || "sem número"}</p>
+                        <p className="truncate text-xs text-muted-foreground">{[numberOf(i) && "+" + numberOf(i), i.tenant].filter(Boolean).join(" · ") || tr("sem número", "no number")}</p>
                       </div>
                     </div>
                     <Badge tone={st.tone} pulse={st.tone === "success"}>{st.label}</Badge>
@@ -126,11 +127,11 @@ export default function Dashboard({ go, onUnauthorized }: { go: (p: Page) => voi
 
         <BlurFade delay={0.2} inView>
           <Panel className="space-y-3 p-5">
-            <h2 className="text-lg font-bold">Atalhos</h2>
+            <h2 className="text-lg font-bold">{tr("Atalhos", "Shortcuts")}</h2>
             {[
-              { icon: <PlugZap className="size-5" />, title: "Nova conexão", text: "Criar e parear um número", page: "conexoes" as Page },
-              { icon: <TerminalSquare className="size-5" />, title: "Explorar API", text: "Chamar qualquer rota pelo navegador", page: "explorar" as Page },
-              { icon: <BookOpen className="size-5" />, title: "Referência da API", text: "Rotas, exemplos em cURL, JavaScript e Python", page: "referencia" as Page },
+              { icon: <PlugZap className="size-5" />, title: tr("Nova conexão", "New connection"), text: tr("Criar e parear um número", "Create and pair a number"), page: "conexoes" as Page },
+              { icon: <TerminalSquare className="size-5" />, title: tr("Explorar API", "Explore API"), text: tr("Chamar qualquer rota pelo navegador", "Call any route from the browser"), page: "explorar" as Page },
+              { icon: <BookOpen className="size-5" />, title: tr("Referência da API", "API Reference"), text: tr("Rotas, exemplos em cURL, JavaScript e Python", "Routes, examples in cURL, JavaScript and Python"), page: "referencia" as Page },
             ].map((a) => (
               <button key={a.title} onClick={() => go(a.page)}
                 className="group flex w-full items-center gap-3 rounded-xl border border-border p-3 text-left transition hover:border-primary/50 hover:bg-primary/5">

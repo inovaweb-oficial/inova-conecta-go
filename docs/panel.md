@@ -10,10 +10,39 @@ problems and try every API route. The panel itself is in Portuguese (Brazil).
 ## Tabs
 
 Top navigation: **Home**, **Connections**, **Server**, **Logs**, **Explore API** and
-**Reference**, plus an **account menu** (server, light/dark/system theme, sign out).
-Every screen has the credits footer: "Inova Conecta Go · © 2026 InovaWeb · Desenvolvido
-por InovaWeb · Licença GPL-3.0" (see [NOTICE](../NOTICE)), followed by a **♥ Apoie o projeto**
-("Support the project") link to the GitHub Sponsors page.
+**Reference**, plus an **account menu** (server, light/dark/system theme, language, sign out).
+Every screen has the credits footer: "Inova Conecta Go · © 2026 InovaWeb · Developed by
+InovaWeb · License GPL-3.0" (in Portuguese: "Desenvolvido por InovaWeb · Licença GPL-3.0"; see
+[NOTICE](../NOTICE)), followed by a **♥ Support the project** link to the GitHub Sponsors page.
+
+## Server: MCP key
+
+In the **Server** tab, the **MCP key** block generates the MCP's own key (shown only once), replaces it
+(the old one stops immediately) or revokes it, without restarting. The global key does not work on MCP.
+See the [security guide](security.md#5-mcp-key).
+
+## Security
+
+The **Security** tab controls the failed-attempt limit: how many wrong keys in 1 minute block an IP (0 turns it
+off) and for how long (2 min, 10 min, 15 min, 1 hour or any value up to 7 days). It lists the IPs blocked now
+(reason, since, until) with an **Unblock** button, the IPs that are never blocked, and your IP as the server sees
+it, with a button to never block it. Details in [api.md](api.md#failed-attempt-limit).
+
+The same tab controls the **internal address protection** (SSRF): a list of allowed internal IPs or networks
+(e.g. the system that receives the webhook) and the switch to turn the protection on or off. It comes **off** in
+a new installation (the block shows **off** with a yellow notice); turning it on is recommended in production.
+Both take effect immediately. See [api.md](api.md#internal-address-protection-ssrf).
+
+The panel is served with security headers (Content-Security-Policy, X-Frame-Options, X-Content-Type-Options,
+Referrer-Policy), so it cannot be embedded in another site.
+
+## Language
+
+The panel is in **English** and **Brazilian Portuguese**. Pick it with the flag buttons on the
+sign-in screen or in the account menu; the whole screen switches right away. The choice is kept
+in the browser (on the first visit, the browser's language decides). The panel sends
+`Accept-Language` to the API, so the diagnostics checklist and the error messages come in the
+same language, and the Reference and the Explorer read the OpenAPI file of that language.
 
 ### Sign in
 - **API URL** and **API Key** (`GLOBAL_API_KEY`) fields.

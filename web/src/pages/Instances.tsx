@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { ChevronRight, MousePointerClick, Plus, Search, Smartphone } from "lucide-react";
 import { api, ApiError, isOnline, numberOf, statusOf, type Instance } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { tr } from "@/lib/i18n";
 import { Button, Empty, Input, useToast } from "@/components/ui";
 import { ShimmerButton } from "@/components/magicui/shimmer-button";
 import NewInstanceDialog from "./instances/NewInstanceDialog";
@@ -61,19 +62,19 @@ export default function Instances({ onUnauthorized }: { onUnauthorized: () => vo
         <div className="space-y-3 border-b border-border p-4">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-xl font-extrabold">Conexões</h1>
-              <p className="text-xs text-muted-foreground">{counts.todas} no servidor · {counts.ar} no ar</p>
+              <h1 className="text-xl font-extrabold">{tr("Conexões", "Connections")}</h1>
+              <p className="text-xs text-muted-foreground">{tr(`${counts.todas} no servidor · ${counts.ar} no ar`, `${counts.todas} on the server · ${counts.ar} online`)}</p>
             </div>
             <ShimmerButton onClick={() => setCreating(true)} background="linear-gradient(90deg, #7c3aed, #2563eb)" borderRadius="12px" className="px-3.5 py-2 text-sm font-bold">
-              <Plus className="mr-1 size-4" />Nova
+              <Plus className="mr-1 size-4" />{tr("Nova", "New")}
             </ShimmerButton>
           </div>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input className="h-9 pl-9" placeholder="Nome, número ou empresa" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input className="h-9 pl-9" placeholder={tr("Nome, número ou empresa", "Name, number or tenant")} value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           <div className="flex gap-1.5">
-            {([["todas", "Todas"], ["ar", "No ar"], ["paradas", "Paradas"]] as [Filter, string][]).map(([f, label]) => (
+            {([["todas", tr("Todas", "All")], ["ar", tr("No ar", "Online")], ["paradas", tr("Paradas", "Stopped")]] as [Filter, string][]).map(([f, label]) => (
               <button key={f} onClick={() => setFilter(f)}
                 className={cn("rounded-full px-3 py-1 text-xs font-bold transition",
                   filter === f ? "bg-foreground text-background" : "bg-muted text-muted-foreground hover:text-foreground")}>
@@ -86,8 +87,8 @@ export default function Instances({ onUnauthorized }: { onUnauthorized: () => vo
         {/* Lista com rolagem própria (centenas de conexões): só ela rola, a busca e os filtros ficam fixos. */}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
           {list && list.length === 0 && (
-            <Empty icon={<Smartphone className="size-6" />} title="Nenhuma conexão ainda">
-              <Button variant="primary" size="sm" className="mt-2" onClick={() => setCreating(true)}><Plus className="size-4" />Criar a primeira</Button>
+            <Empty icon={<Smartphone className="size-6" />} title={tr("Nenhuma conexão ainda", "No connections yet")}>
+              <Button variant="primary" size="sm" className="mt-2" onClick={() => setCreating(true)}><Plus className="size-4" />{tr("Criar a primeira", "Create the first one")}</Button>
             </Empty>
           )}
           {items.map((i) => {
@@ -109,7 +110,7 @@ export default function Instances({ onUnauthorized }: { onUnauthorized: () => vo
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-bold">{i.name}</p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {numberOf(i) ? "+" + numberOf(i) : "sem número"}{i.tenant ? ` · ${i.tenant}` : ""}
+                    {numberOf(i) ? "+" + numberOf(i) : tr("sem número", "no number")}{i.tenant ? ` · ${i.tenant}` : ""}
                   </p>
                 </div>
                 <span className={cn("hidden text-[11px] font-bold sm:block",
@@ -127,8 +128,8 @@ export default function Instances({ onUnauthorized }: { onUnauthorized: () => vo
           <ConnectionDetail key={selected} id={selected} onBack={back} onChanged={load} startConnect={connectNow} />
         ) : (
           <div className="dot-bg grid h-full place-items-center">
-            <Empty icon={<MousePointerClick className="size-6" />} title="Selecione uma conexão">
-              Clique numa conexão da lista para ver os detalhes, o QR code, os eventos e o teste de mensagens.
+            <Empty icon={<MousePointerClick className="size-6" />} title={tr("Selecione uma conexão", "Select a connection")}>
+              {tr("Clique numa conexão da lista para ver os detalhes, o QR code, os eventos e o teste de mensagens.", "Click a connection in the list to see its details, QR code, events and message test.")}
             </Empty>
           </div>
         )}

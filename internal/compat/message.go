@@ -162,7 +162,7 @@ func (h *Handler) deleteMessage(w http.ResponseWriter, r *http.Request, inst ins
 	defer cancel()
 	resp, err := h.sessions.SendMessage(ctx, inst.ID, chat, client.BuildRevoke(chat, types.EmptyJID, body.MessageID))
 	if err != nil {
-		h.failErr(w, err)
+		h.failSend(w, err)
 		return
 	}
 	ok(w, map[string]any{"messageId": body.MessageID, "timestamp": resp.Timestamp.Format(time.RFC3339)})
@@ -198,7 +198,7 @@ func (h *Handler) editMessage(w http.ResponseWriter, r *http.Request, inst insta
 	edit := client.BuildEdit(chat, body.MessageID, &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String(body.Message)}})
 	resp, err := h.sessions.SendMessage(ctx, inst.ID, chat, edit)
 	if err != nil {
-		h.failErr(w, err)
+		h.failSend(w, err)
 		return
 	}
 	ok(w, map[string]any{"messageId": body.MessageID, "timestamp": resp.Timestamp.Format(time.RFC3339)})

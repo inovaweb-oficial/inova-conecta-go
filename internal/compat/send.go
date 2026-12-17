@@ -147,7 +147,7 @@ func (h *Handler) deliverWithNodes(w http.ResponseWriter, r *http.Request, inst 
 	}
 	resp, err := h.sessions.SendMessage(ctx, inst.ID, p.to, msg, extra)
 	if err != nil {
-		h.failErr(w, err)
+		h.failSend(w, err)
 		return
 	}
 	info := types.MessageInfo{

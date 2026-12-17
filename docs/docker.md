@@ -107,7 +107,7 @@ Open the file (`nano .env`) and fill in **at least**:
 
 | Field | What it is | Example |
 |---|---|---|
-| `GLOBAL_API_KEY` | master key for the API and the panel (the one your system uses to call the API) | (generated) |
+| `GLOBAL_API_KEY` | master key for the API and the panel (the one your system uses to call the API). **At least 32 characters**: the command above gives 44 | (generated) |
 | `TOKEN_ENCRYPTION_KEY` | encrypts each connection key in the database. **Never change it after use** and keep it in a password vault | (generated) |
 | `POSTGRES_PASSWORD` | internal database password | (generated) |
 | `RABBITMQ_PASSWORD` | internal RabbitMQ password | (generated) |
@@ -171,7 +171,10 @@ The database tables are created automatically on the first start.
 2. **API URL:** the same address without `/painel/` (e.g. `http://VPS-IP:8095`).
    **API Key:** the `GLOBAL_API_KEY` from `.env`.
 3. **Connections** tab > **New**: give it a name (e.g. `sales`). To receive events,
-   fill in the webhook URL and/or turn on RabbitMQ.
+   fill in the webhook URL and/or turn on RabbitMQ. If the webhook is on this same machine or a
+   private network, it works as is (the internal address protection comes off). Before going to
+   production, turn the protection on in the **Security** tab, allowing the webhook's IP first (see the
+   [security guide](security.md#4-internal-address-protection-ssrf)).
 4. Click the connection > **Connect** > scan the **QR code** with the phone
    (WhatsApp > Linked devices > Link a device). You can also use the **pairing code**
    by entering the number.
@@ -210,6 +213,10 @@ systemctl reload caddy
 
 The real-time panel uses an open channel (SSE): Caddy passes it through with no extra
 setup. With **nginx**, turn off buffering for that path (`proxy_buffering off;`).
+
+> **Do not leave `8095` open to the internet without HTTPS.** Ready-to-use Caddy and
+> Nginx + Certbot examples, and what to change after: [HTTPS with a reverse
+> proxy](production.md#https-with-a-reverse-proxy).
 
 ## 10. Firewall
 
@@ -289,11 +296,17 @@ useless. Restore and details: [production.md, Backup](production.md#backup-and-r
 | the panel opens but does not sign in | check the **API URL** (without `/painel/`) and the `GLOBAL_API_KEY` |
 | the QR expires without being scanned | there are 4 QR codes (about 2 minutes); ask to **Connect** again |
 | the connection keeps dropping and coming back | the connection's **Diagnostics** tab shows the reason and what to do |
-| your system does not receive the events | the connection's **Diagnostics** tab: "webhook responding" and "RabbitMQ"; and the **Test webhook** button |
+| your system does not receive the events | the connection's **Diagnostics** tab: "webhook responding" and "RabbitMQ"; and the **Test webhook** button. "Internal address blocked": allow the webhook's IP in the **Security** tab > **Internal addresses** |
+| the service does not start: `GLOBAL_API_KEY ... pelo menos 32 caracteres` | generate a longer key (`openssl rand -base64 32`), change it in `.env` and in your system |
+| the API answers `429` (too many attempts) | the IP got the key wrong several times: fix the key and unblock it in the **Security** tab |
 | wrong `TOKEN_ENCRYPTION_KEY` | put the old key back; with another key, the connections must be created again |
 
 An AI (Claude or another) can also diagnose through **MCP**: turn it on in the panel's
-**Server** tab and follow the instructions there.
+**Server** tab, generate the **MCP key** there (the global key does not work on MCP) and follow
+the instructions.
+
+Everything about keys, IP blocking, internal addresses and HTTPS, with troubleshooting, is in the
+[security guide](security.md).
 
 ## 15. Without Compose: only the service container
 

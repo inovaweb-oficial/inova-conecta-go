@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, Eye, EyeOff, Loader2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { tr } from "@/lib/i18n";
 
 // ---------- botão ----------
 
@@ -154,7 +155,7 @@ export function Modal({
           >
             <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
               <h2 className="flex items-center gap-2 text-lg font-bold">{icon}{title}</h2>
-              <Button variant="ghost" size="icon" onClick={onClose} aria-label="Fechar"><X className="size-4" /></Button>
+              <Button variant="ghost" size="icon" onClick={onClose} aria-label={tr("Fechar", "Close")}><X className="size-4" /></Button>
             </header>
             <div className="overflow-y-auto px-5 py-4">{children}</div>
             {footer && <footer className="flex justify-end gap-2 border-t border-border px-5 py-3">{footer}</footer>}
@@ -208,16 +209,16 @@ export function SecretField({ value, load, alwaysVisible }: { value?: string; lo
     <div className="flex items-center gap-2">
       <code className="flex-1 truncate rounded-xl bg-muted px-3 py-2.5 font-mono text-xs">{shown && real ? real : "•".repeat(28)}</code>
       {!alwaysVisible && (
-        <Button variant="outline" size="icon" type="button" title={shown ? "Ocultar" : "Mostrar"}
+        <Button variant="outline" size="icon" type="button" title={shown ? tr("Ocultar", "Hide") : tr("Mostrar", "Show")}
           onClick={async () => { if (!shown) await ensure(); setShown(!shown); }}>
           {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
         </Button>
       )}
-      <Button variant="outline" size="icon" type="button" title="Copiar"
+      <Button variant="outline" size="icon" type="button" title={tr("Copiar", "Copy")}
         onClick={async () => {
           const v = await ensure();
           if (!v) return;
-          await navigator.clipboard.writeText(v).catch(() => toast("Não foi possível copiar.", "error"));
+          await navigator.clipboard.writeText(v).catch(() => toast(tr("Não foi possível copiar.", "Could not copy."), "error"));
           setCopied(true);
           setTimeout(() => setCopied(false), 1500);
         }}>
@@ -273,8 +274,8 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       {children}
       <Modal open={!!state} onClose={() => done(false)} title={state?.title || ""}
         footer={<>
-          <Button onClick={() => done(false)}>Cancelar</Button>
-          <Button variant={state?.danger === false ? "primary" : "danger"} onClick={() => done(true)}>{state?.confirmText || "Confirmar"}</Button>
+          <Button onClick={() => done(false)}>{tr("Cancelar", "Cancel")}</Button>
+          <Button variant={state?.danger === false ? "primary" : "danger"} onClick={() => done(true)}>{state?.confirmText || tr("Confirmar", "Confirm")}</Button>
         </>}>
         <div className="text-sm text-muted-foreground">{state?.message}</div>
       </Modal>

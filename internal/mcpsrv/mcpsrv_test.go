@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -56,5 +58,49 @@ func TestConfirmTwoSteps(t *testing.T) {
 	}
 	if ok, _ := s.needConfirm(ctx, "apagar_conexao", inst, code, "x"); ok {
 		t.Fatal("código só vale uma vez")
+	}
+}
+
+// fakeFlags simula o MCP ligado com uma chave própria.
+type fakeFlags struct{ mcpKey string }
+
+func (f *fakeFlags) MCPEnabled() bool  { return true }
+func (f *fakeFlags) MCPReadOnly() bool { return false }
+func (f *fakeFlags) CheckMCPKey(k string) bool {
+	return f.mcpKey != "" && k == f.mcpKey
+}
+
+func TestAuthMCPKeyAndGlobalKey(t *testing.T) {
+	flags := &fakeFlags{mcpKey: "icmcp_chave-do-mcp-de-teste"}
+	s := &Server{log: slog.New(slog.NewTextHandler(io.Discard, nil)), opts: Options{GlobalKey: "chave-global-de-teste-1234", Flags: flags}}
+	var got caller
+	h := s.auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = callerOf(r.Context()) }))
+	do := func(header, value string) int {
+		got = caller{}
+		req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+		if header != "" {
+			req.Header.Set(header, value)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	// Chave do MCP (Bearer ou apikey): passa, e por dentro chama a API com a global.
+	for _, hv := range [][2]string{{"Authorization", "Bearer icmcp_chave-do-mcp-de-teste"}, {"apikey", "icmcp_chave-do-mcp-de-teste"}} {
+		if code := do(hv[0], hv[1]); code != http.StatusOK {
+			t.Fatalf("chave do MCP em %s deveria passar: %d", hv[0], code)
+		}
+		if got.instanceID != "" || got.apiKey != "chave-global-de-teste-1234" || got.key != "icmcp_chave-do-mcp-de-teste" {
+			t.Fatalf("chave do MCP: caller errado %+v", got)
+		}
+	}
+	// Chave global: recusada no MCP.
+	if code := do("Authorization", "Bearer chave-global-de-teste-1234"); code != http.StatusUnauthorized {
+		t.Fatalf("a chave global não pode valer no MCP: %d", code)
+	}
+	// Sem chave: recusada.
+	if code := do("", ""); code != http.StatusUnauthorized {
+		t.Fatalf("sem chave: %d", code)
 	}
 }

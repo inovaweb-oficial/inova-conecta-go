@@ -36,6 +36,23 @@ func BuildID() string {
 	return buildID
 }
 
+// contentSecurityPolicy vale para todas as respostas do painel (build do Vite,
+// sem script embutido no HTML):
+//   - connect-src *: no login dá para digitar a URL da API em outro endereço;
+//   - style-src 'unsafe-inline': o React aplica estilos pelo atributo style;
+//   - img-src https:: imagens externas por segurança (prévia de mensagens).
+const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+	"img-src 'self' data: blob: https:; font-src 'self' data:; connect-src *; object-src 'none'; " +
+	"base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+
+// setSecurityHeaders põe os cabeçalhos de segurança em toda resposta do painel.
+func setSecurityHeaders(h http.Header) {
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Content-Security-Policy", contentSecurityPolicy)
+}
+
 // Register publica o painel em /painel/ e manda a raiz do servidor para ele.
 func Register(mux *http.ServeMux) {
 	sub, _ := fs.Sub(files, "web")
@@ -55,11 +72,7 @@ func Register(mux *http.ServeMux) {
 		default:
 			w.Header().Set("Cache-Control", "no-cache")
 		}
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy",
-			"default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src *; frame-ancestors 'none'")
+		setSecurityHeaders(w.Header())
 		static.ServeHTTP(w, r)
 	}))
 	mux.Handle("GET /painel", http.RedirectHandler("/painel/", http.StatusFound))

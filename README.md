@@ -16,6 +16,7 @@
 
 **[Docker installation](docs/docker.md)** ·
 **[Documentation](docs/api.md)** ·
+**[Security](docs/security.md)** ·
 **[Community](https://github.com/inovaweb-oficial/inova-conecta-go/issues)** ·
 **[Support](mailto:suporte@inovaweb.com.br)** ·
 **[Sponsor ❤️](https://github.com/sponsors/ddgrique)**
@@ -65,7 +66,9 @@ The project is free and open source, under the **GPL-3.0** license.
 ### Panel, AI and operations
 - **Embedded web panel** at `/painel/`: connections, QR on screen, explained events, logs, diagnostics, API **Reference** and an **Explorer** to try the routes.
 - The panel updates **in real time** (SSE), and a new version shows up on its own, without a hard refresh.
-- **MCP server** at `/mcp`: your AI operates and diagnoses the service remotely (connections, RabbitMQ queues, CPU/memory/disk, settings, restart), in read-only or full mode. Destructive actions ask for confirmation **in the conversation itself**, and everything the AI does is logged for 90 days.
+- **MCP server** at `/mcp`: your AI operates and diagnoses the service remotely (connections, RabbitMQ queues, CPU/memory/disk, settings, restart), in read-only or full mode, with its **own key** (revocable in the panel without restarting; the global key does not work on MCP). Destructive actions ask for confirmation **in the conversation itself**, and everything the AI does is logged for 90 days.
+- **Security tab**: failed-attempt limit with IP blocking (attempts and block time configurable, unblock button, IPs that are never blocked) and protection against internal addresses (SSRF), off by default and recommended in production, with allowed networks changed without restarting.
+- Panel in **English** and **Brazilian Portuguese**.
 - Production **Docker Compose** with Postgres and RabbitMQ, `/health`, **Prometheus** metrics and JSON logs.
 
 ### Stability
@@ -86,10 +89,12 @@ We started from real, recurring problems of APIs of the same kind. That is why t
 <td width="50%"><img src="docs/assets/screenshots/connections.png" alt="Connections"><p align="center"><sub><strong>Connections</strong>: list with search and filters, and the details of each connection</sub></p></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/assets/screenshots/server.png" alt="Server"><p align="center"><sub><strong>Server</strong>: MCP for AI, RabbitMQ queue limit and AI actions log</sub></p></td>
-<td width="50%" valign="middle">The panel is embedded in the binary at <code>/painel/</code>. It also has <strong>Logs</strong>, the API <strong>Explorer</strong> and the <strong>Reference</strong>. Full guide in <a href="docs/panel.md">docs/panel.md</a>.<br><br><sub>Screenshots with demo data. The panel interface is currently in Portuguese.</sub></td>
+<td width="50%"><img src="docs/assets/screenshots/server.png" alt="Server"><p align="center"><sub><strong>Server</strong>: MCP with its own key, RabbitMQ queue limit and AI actions log</sub></p></td>
+<td width="50%"><img src="docs/assets/screenshots/security.png" alt="Security"><p align="center"><sub><strong>Security</strong>: blocked IPs with unblock, blocking rule and internal address protection</sub></p></td>
 </tr>
 </table>
+
+The panel is embedded in the binary at `/painel/`, in **English** and **Brazilian Portuguese** (flag buttons on the sign-in screen and in the account menu). It also has **Logs**, the API **Explorer** and the **Reference**. Full guide in [docs/panel.md](docs/panel.md). <sub>Screenshots with demo data.</sub>
 
 ## Quick start
 
@@ -140,7 +145,7 @@ Main variables (the full list and default values are in [docs/api.md, section 2]
 | Variable | What it is for |
 |---|---|
 | `DATABASE_URL` | Postgres (connections and session keys) |
-| `GLOBAL_API_KEY` | Global key: full access to the API and the panel |
+| `GLOBAL_API_KEY` | Global key: full access to the API and the panel. **At least 32 characters** (`openssl rand -hex 32`); it does not work on MCP |
 | `TOKEN_ENCRYPTION_KEY` | Encrypts each connection key in the database (do not change it after use) |
 | `AMQP_URL` | RabbitMQ (optional). Without it, events go only over webhook |
 | `QUEUE_MAX_LENGTH` | Initial message limit per RabbitMQ queue (0 = no limit); later changed in the panel, **Server** tab |
@@ -149,9 +154,12 @@ Main variables (the full list and default values are in [docs/api.md, section 2]
 | `DEVICE_NAME` | Name shown under "Linked devices" |
 | `FFMPEG_PATH` | ffmpeg for voice notes, stickers and video previews (the Docker image already includes it) |
 | `PANEL_ENABLED`, `MCP_ENABLED`, `MCP_READONLY` | Web panel and MCP server |
+| `TRUSTED_PROXIES` | IP of the reverse proxy in front (HAProxy, Nginx, Caddy), so the service sees each client's real IP |
+| `OUTBOUND_PROTECTION` | Initial state of the internal address protection (SSRF): `false` by default; turn it on in the panel, **Security** tab (recommended in production) |
+| `OUTBOUND_ALLOW_NETWORKS` | Initial list of internal networks the service may call when the protection is on (e.g. a webhook on the same network); later changed in the panel |
 | `CORS_ORIGINS`, `METRICS_KEY`, `LOG_LEVEL`, `LOG_FORMAT` | Browser origins, `/metrics` key and logs |
 
-**Access keys:** header `apikey: <key>` (or `Authorization: Bearer <key>`). The **global key** opens everything; a **connection key** opens only that connection.
+**Access keys:** header `apikey: <key>` (or `Authorization: Bearer <key>`). The **global key** opens everything except MCP; a **connection key** opens only that connection; MCP uses its own **MCP key**, generated in the panel. Too many wrong keys block the IP for a while (`429`). Everything about keys, blocking, HTTPS and troubleshooting is in the **[security guide](docs/security.md)**.
 
 ## Main routes
 
@@ -219,6 +227,12 @@ All contributions are made under the project's GPL-3.0 license.
 - No secrets in the repository: `.env` is ignored, and `.env.example` is the template.
 - Logs never record message content.
 - Connection keys are stored in the database as a hash and as an encrypted copy (AES-256-GCM).
+- Internal address protection (SSRF): when turned on in the panel (**Security** tab), URLs sent through the API (media, link preview, webhook) never reach the internal network, except the networks you allow. It comes **off** in a new installation so everything works on the first run; **turn it on in production**.
+- MCP has its own key, separate from the global key, which can be revoked without restarting.
+- Too many wrong keys block the IP for a while (configurable in the panel, **Security** tab, with an unblock button).
+- The global key needs at least 32 characters; unexpected errors never expose internal details; the panel is served with security headers.
+- For HTTPS, put a reverse proxy in front: see [production.md](docs/production.md#https-with-a-reverse-proxy).
+- Full guide, with a production checklist and troubleshooting: **[docs/security.md](docs/security.md)**. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Community
 

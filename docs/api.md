@@ -107,7 +107,7 @@ Everything through environment variables (or a `.env` file in the folder where t
 |---|---|---|
 | `PORT` | `8095` | API port. |
 | `DATABASE_URL` | — (required) | PostgreSQL address. |
-| `GLOBAL_API_KEY` | — (required, min. 16) | Global key: full access. Generate it with `openssl rand -hex 32`. |
+| `GLOBAL_API_KEY` | — (required, min. 32) | Global key: full access. Generate it with `openssl rand -hex 32`. |
 | `TOKEN_ENCRYPTION_KEY` | — (required, min. 16) | Encrypts each connection key in the database. **Do not change it later**: stored keys stop opening. |
 | `AMQP_URL` | empty | RabbitMQ for events. Empty = webhook only. |
 | `QUEUE_MAX_LENGTH` | `0` | **Initial** message limit per RabbitMQ queue (0 = no limit). Once changed in the panel, the value saved in the database wins. See [RabbitMQ queue limit](#rabbitmq-queue-limit). |
@@ -127,10 +127,16 @@ Everything through environment variables (or a `.env` file in the folder where t
 | `MCP_READONLY` | `false` | Initial value of the MCP read-only mode (view, diagnose, logs). Also changed in the panel. |
 | `CORS_ORIGINS` | empty | Origins allowed to call the API from a browser, comma-separated (e.g. a panel hosted on another domain). Empty = only the server itself; `*` = any. |
 | `METRICS_KEY` | empty | Key for `GET /metrics` only (Prometheus/Grafana), with no access to the rest of the API. Empty = only the global key opens it. Minimum 16 characters. |
+| `TRUSTED_PROXIES` | empty | Reverse proxies in front of the service (HAProxy, Nginx, Caddy), as IPs or CIDRs, comma-separated. Only for connections coming from them is the client's real IP read from `X-Forwarded-For` / `X-Real-IP`, so the [failed-attempt limit](#failed-attempt-limit) blocks the right IP. Empty = the connection's IP. |
+| `OUTBOUND_PROTECTION` | `false` | **Initial** state of the [internal address protection](#internal-address-protection-ssrf) (SSRF). Off by default; turn it on in the panel (**Security** tab), recommended in production. After it is saved in the panel, the database value wins. |
+| `OUTBOUND_ALLOW_NETWORKS` | empty | Internal networks the service may call when the protection is on, as CIDRs or IPs, comma-separated (e.g. `10.0.0.12` or `172.18.0.0/16`). Only the initial value: later changed in the panel (**Security** tab). See [Internal address protection](#internal-address-protection-ssrf). |
 
 ---
 
 ## 3. Authentication
+
+> Keys, IP blocking, internal address protection, HTTPS and troubleshooting, step by step:
+> **[security guide](security.md)**.
 
 Every route (except `/health`; `/metrics` also accepts the `METRICS_KEY`) requires a key
 in the **`apikey`** header.
@@ -145,6 +151,19 @@ in the **`apikey`** header.
   (routes like `/send/text` have no ID in the path).
 - Each connection key is stored encrypted (and hashed for checking). It can be read later
   by whoever has the global key or the key itself.
+
+### Language of the responses
+
+The native API answers in Portuguese by default. Send `Accept-Language: en` (or `en-US`)
+to get the **diagnostics checklist**, the **status reasons** in the history and the
+**error messages** in English. Without the header, or with `pt-BR`, nothing changes. The
+web panel sends the header with the language chosen in it. The compatible API (Evolution Go
+format) always answers in English, as Evolution Go does.
+
+```bash
+curl -H "apikey: $GLOBAL_API_KEY" -H "Accept-Language: en" http://localhost:8095/instances/unknown
+# {"error":"connection not found"}
+```
 
 ```bash
 curl -H "apikey: $GLOBAL_API_KEY" http://localhost:8095/instances
@@ -343,6 +362,12 @@ diagnostics show the connection's **40** most recent. So the screen does not gro
 | `GET /server/queues` | global | RabbitMQ queues: messages, consumers, state and the per-queue limit. |
 | `DELETE /server/queues/{name}/messages` | global | Purges a queue (deletes the ready messages; the queue stays). |
 | `GET /server/mcp-audit` | global | MCP audit log (90 days); `limit` and `q` in the query. |
+| `GET /server/security` | global | [Failed-attempt limit](#failed-attempt-limit): rules, IPs that are never blocked, IPs blocked now and your IP as the server sees it. |
+| `PUT /server/security` | global | Changes `maxFailures` (0 = off), `blockSeconds` (60 to 604800), `allowIPs`, and the [internal address blocking](#internal-address-protection-ssrf) (`outboundEnabled`, `outboundAllow`), immediately and without a restart. |
+| `DELETE /server/security/blocked/{ip}` | global | Unblocks an IP right away. |
+| `GET /server/mcp-key` | global | Whether there is an [MCP key](#authentication), since when and its last 4 characters (never the key). |
+| `POST /server/mcp-key` | global | Generates or replaces the MCP key and returns it **once** (201); the previous one stops working right away. No restart, no effect on the API. |
+| `DELETE /server/mcp-key` | global | Revokes the MCP key (use it if it leaked). MCP keeps accepting connection keys. |
 | `POST /server/restart` | global | Restarts the service (202; shuts down gracefully and Docker starts it again). |
 | `PUT /server/settings` | global | Turns MCP and read-only on/off and changes the queue limit, immediately and without a restart. Missing fields stay as they are. See [RabbitMQ queue limit](#rabbitmq-queue-limit). |
 | `GET /logs` | global | Latest records (up to 2,000 in memory), **without passwords or keys**. Query filters: `instance` (name or ID), `level` (`debug`, `info`, `warn`, `error`), `q` (text), `since` (`30m`, `2h` or an RFC 3339 date), `limit` (up to 1000). |
@@ -735,7 +760,9 @@ the LID, and `LID` and `PhoneNumber` carry the pair (when known).
   - **Deleting the connection deletes its queues** (see `DELETE /instances/{id}`).
 - **Webhook** (`webhookUrl`): `POST` with `Content-Type: application/json` and
   `User-Agent: inova-conecta-go`, 10 s timeout. Answer `2xx`; any other response
-  counts as a failure. Redirects are not followed.
+  counts as a failure. Redirects are not followed. With the internal address protection on, a webhook on an internal address (same
+  machine or private network) only works if it is allowed in the **Security** tab (or `OUTBOUND_ALLOW_NETWORKS`)
+  (see [Internal addresses blocked](#internal-address-protection-ssrf)).
 - **No loss:** if the destination is down, the event goes to the outbox in
   PostgreSQL and is retried **in the same order**, destination by destination, with growing
   backoff. It is only discarded after 7 days (RabbitMQ) or 24 h (webhook).
@@ -887,6 +914,55 @@ an **actual** change (no change, nothing is sent):
 - Webhook changed: the notice goes to the **new** one; webhook removed: it goes to the **old** one (telling
   it that it will no longer receive events).
 
+### Failed-attempt limit
+
+Every wrong key (`401` response to a request that sent a key) counts against the client's IP: native API,
+compatible API, MCP and `/metrics`. When an IP reaches **`maxFailures` wrong keys within 1 minute** (default
+**10**), it is **blocked for `blockSeconds`** (default **15 minutes**): every call answers `429` with the
+`Retry-After` header, even with the right key. Requests without a key do not count.
+
+- **Configure** in the panel (**Security** tab) or with `PUT /server/security`: the number of attempts
+  (0 turns blocking off) and the block time (presets of 2 min, 10 min, 15 min and 1 hour, or any value from 1
+  minute to 7 days). Saved in the database; takes effect immediately.
+- **Unblock** an IP in the **Security** tab or with `DELETE /server/security/blocked/{ip}` (e.g. your own system
+  had an old key and got blocked). Blocks are kept in memory, so a restart also clears them.
+- **Never block** trusted IPs (e.g. the server of the system that uses the API): `allowIPs` in the same
+  screen. The panel shows your IP as the server sees it, with a button to allow it.
+- `/health` and the panel files keep opening for a blocked IP; its API calls stay blocked. If your own
+  browser gets blocked, unblock it from another IP or wait for the time to pass.
+- **Behind a proxy** (HAProxy, Nginx, Caddy), set `TRUSTED_PROXIES` to its IP. Otherwise every client shows
+  up with the proxy's IP and one block would hit everyone. The `X-Forwarded-For` / `X-Real-IP` headers are
+  only trusted when the connection comes from those proxies.
+
+### Internal address protection (SSRF)
+
+Some features make the **server** fetch an address that comes from the API: media by URL (`/send/media`,
+sticker, button and carousel images), link preview, profile picture and **webhook** (including **Test
+webhook** and the diagnostics check). With the protection **on**, none of them reaches the **internal
+network**: a key holder cannot use the server to read internal services (e.g. the cloud metadata address
+`169.254.169.254` or the RabbitMQ management port) and send them out as a message.
+
+- **Off by default:** a new installation comes with the protection **off**, so everything works on the
+  first run (including a webhook on the same machine or private network). **In production, turn it on**:
+  panel, **Security** tab > **Internal addresses (SSRF)** > **Turn protection on**, or `PUT /server/security`
+  with `outboundEnabled: true`. `OUTBOUND_PROTECTION=true` turns it on from the start (initial value,
+  while nothing was saved in the panel).
+- **Blocked when on:** loopback (`127.0.0.0/8`, `::1`), private networks (`10/8`, `172.16/12`,
+  `192.168/16`, `fc00::/7`), link-local (`169.254/16`, `fe80::/10`), CGNAT (`100.64/10`), multicast,
+  reserved and documentation ranges and NAT64.
+- **How:** the check runs on the IP **already resolved by DNS**, right before each connection. So it
+  also applies to **every redirect** (each one opens a new connection) and to DNS that changes the IP
+  between the lookup and the connection. `HTTP_PROXY` variables are ignored for these requests.
+- **Allowing a trusted destination:** before turning it on, allow what must stay reachable, e.g. the
+  system that receives the webhook on the internal network: panel (**Security** tab > **Internal
+  addresses**) or `PUT /server/security` (`outboundAllow`). It takes effect **immediately, without a
+  restart**, and is saved in the database. `OUTBOUND_ALLOW_NETWORKS` only gives the initial value (while
+  nothing was saved in the panel); an invalid value there stops the service at startup with a message saying
+  which item is wrong. Allow only what is needed.
+- **When something is blocked:** media sending fails with `internal address blocked`, the webhook event
+  waits in the outbox (diagnostics show **Internal address blocked** with what to do) and **Test webhook**
+  returns the same message.
+
 ### RabbitMQ queue limit
 
 If a queue's consumer stops (e.g. the consuming system is down), messages pile up in RabbitMQ
@@ -928,11 +1004,15 @@ raising the number.
 | `404` | Connection not found. |
 | `409` | Key already used by another connection; connection not connected or not waiting for pairing (native API). |
 | `413` | Media larger than `MEDIA_MAX_MB`. |
-| `500` | Send failure or connection without an active session (compatible API: `no active session found`). |
+| `429` | Too many wrong keys from this IP: it is [blocked for a while](#failed-attempt-limit) (`Retry-After` header with the seconds left). |
+| `500` | Send failure (compatible API: the real error text of the messaging library, e.g. `server returned error 479`), connection without an active session (compatible API: `no active session found`) or an unexpected internal failure (generic message). |
 | `501` | Unsupported feature (`/send/list`). |
 | `504` | Timeout. |
 
-Error body, in both APIs: `{"error": "message"}`.
+Error body, in both APIs: `{"error": "message"}`. Unexpected internal failures answer `500` with a generic
+message (`internal error`); the detail goes only to the server log. Exception: message **send** failures on
+the compatible API (`/send/*`, reaction, delete, edit) return the real error text, as Evolution Go does. In the native API, the message follows
+`Accept-Language` (see [Language of the responses](#language-of-the-responses)).
 
 ---
 
@@ -964,7 +1044,12 @@ Error body, in both APIs: `{"error": "message"}`.
 
 Open `http://<server>:8095/painel/` (the root `/` redirects there). Tab navigation at the
 top (**Home**, **Connections**, **Logs**, **Server**, **Explore API**, **Reference**) and an **account menu**
-(server, light/dark/system appearance and sign out). The panel guide is in [panel.md](panel.md).
+(server, light/dark/system appearance, language and sign out). The panel guide is in [panel.md](panel.md).
+
+**Language:** the panel is in **Brazilian Portuguese** and **English**. Choose it on the sign-in
+screen or in the account menu (flag before the name); the screen switches right away. The choice
+is kept in the browser; on the first visit the browser's language decides. The panel sends
+`Accept-Language` to the API, so the diagnostics and the error messages also come in that language.
 
 ### Real-time panel and new version
 
@@ -1011,8 +1096,9 @@ top (**Home**, **Connections**, **Logs**, **Server**, **Explore API**, **Referen
   history of the latest calls; copies the `curl` command.
 - **Reference:** route index, explanation of each one (who may call it, parameters,
   body fields) and ready-made examples in **cURL, JavaScript and Python** with the response;
-  the **OpenAPI** file to download (`/painel/openapi.json`, importable into Swagger,
-  Postman or Insomnia).
+  the **OpenAPI** file to download, in English (`/painel/openapi.json`) or Portuguese
+  (`/painel/openapi.pt-BR.json`), importable into Swagger, Postman or Insomnia. The panel
+  shows the one of the chosen language.
 
 Panel hosted at **another address**: allow that address in `CORS_ORIGINS`.
 The panel only uses the API; everything it does can be done through the API.
@@ -1052,15 +1138,22 @@ Transport: **Streamable HTTP**, stateless (each call is independent).
 
 ### Authentication
 
-The same API key, in the `Authorization: Bearer <key>` header (or `apikey`):
+In the `Authorization: Bearer <key>` header (or `apikey`):
 
-- **global key:** the AI sees and operates all connections;
+- **MCP key** (full access): the MCP's **own** key, separate from the global key. Generate it in
+  the panel (**Server** tab > **MCP key**) or with `POST /server/mcp-key`; it starts with `icmcp_`
+  and is shown **only once**. If it leaks (e.g. pasted into a chat with an AI), revoke it or generate
+  another one: it stops working right away, **without restarting and without affecting the API**.
+  Only its hash is stored.
 - **a connection key:** the AI only sees and operates that connection (good for giving limited
   access). Server-wide tools (status, outbox, create) are refused.
+- **The global key does NOT work on MCP** (`401` with a message saying to use the MCP key). This
+  keeps the key that controls everything out of AI conversations.
 
-The tools call the API itself internally, with the caller's key: the same validations and
-limits apply. **Keys never appear in responses** (`"token": "***"`), and the logs are
-already free of secrets.
+The tools call the API itself internally: with a connection key, using that key; with the MCP key,
+using the global key, which never leaves the server. The same validations and limits apply.
+**Keys never appear in responses** (`"token": "***"`), and the logs are already free of secrets.
+The audit log records the caller as `chave do MCP` (MCP key) or `chave da conexão <name>`.
 
 ### Connecting Claude
 
@@ -1068,7 +1161,7 @@ Claude Code (command line):
 
 ```bash
 claude mcp add --transport http inova-conecta https://api.your-domain.com/mcp \
-  --header "Authorization: Bearer <YOUR_KEY>"
+  --header "Authorization: Bearer <MCP_KEY>"
 ```
 
 Or in the project's `.mcp.json` file (keep the key in an environment variable, never in the file):
@@ -1079,7 +1172,7 @@ Or in the project's `.mcp.json` file (keep the key in an environment variable, n
     "inova-conecta": {
       "type": "http",
       "url": "https://api.your-domain.com/mcp",
-      "headers": { "Authorization": "Bearer ${INOVA_CONECTA_KEY}" }
+      "headers": { "Authorization": "Bearer ${INOVA_CONECTA_MCP_KEY}" }
     }
   }
 }
