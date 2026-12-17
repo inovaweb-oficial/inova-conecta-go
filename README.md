@@ -78,6 +78,19 @@ We started from real, recurring problems of APIs of the same kind. That is why t
 - sends a periodic **usage signal** so the linked device is not removed for inactivity;
 - isolates each task so an unexpected error does not take down the other connections.
 
+## Screenshots
+
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/screenshots/home.png" alt="Home"><p align="center"><sub><strong>Home</strong>: connections by status and server summary</sub></p></td>
+<td width="50%"><img src="docs/assets/screenshots/connections.png" alt="Connections"><p align="center"><sub><strong>Connections</strong>: list with search and filters, and the details of each connection</sub></p></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/assets/screenshots/server.png" alt="Server"><p align="center"><sub><strong>Server</strong>: MCP for AI, RabbitMQ queue limit and AI actions log</sub></p></td>
+<td width="50%" valign="middle">The panel is embedded in the binary at <code>/painel/</code>. It also has <strong>Logs</strong>, the API <strong>Explorer</strong> and the <strong>Reference</strong>. Full guide in <a href="docs/panel.md">docs/panel.md</a>.<br><br><sub>Screenshots with demo data. The panel interface is currently in Portuguese.</sub></td>
+</tr>
+</table>
+
 ## Quick start
 
 > **First time?** Follow the **[step-by-step Docker installation tutorial](docs/docker.md)**: install Docker on the VPS, download the code, generate the keys, start, check, open the panel, HTTPS, firewall, updates and backup.

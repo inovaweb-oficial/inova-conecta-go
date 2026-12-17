@@ -78,6 +78,19 @@ Partimos de problemas reais e recorrentes de APIs do mesmo tipo. Por isso o serv
 - dá um **sinal de uso** periódico para o aparelho vinculado não ser desligado por inatividade;
 - protege cada tarefa para que um erro inesperado não derrube as outras conexões.
 
+## Telas
+
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/screenshots/home.png" alt="Início"><p align="center"><sub><strong>Início</strong>: conexões por status e resumo do servidor</sub></p></td>
+<td width="50%"><img src="docs/assets/screenshots/connections.png" alt="Conexões"><p align="center"><sub><strong>Conexões</strong>: lista com busca e filtros, e os detalhes de cada conexão</sub></p></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/assets/screenshots/server.png" alt="Servidor"><p align="center"><sub><strong>Servidor</strong>: MCP para IA, limite das filas do RabbitMQ e registro das ações da IA</sub></p></td>
+<td width="50%" valign="middle">O painel vem embutido no binário em <code>/painel/</code>. Também tem <strong>Logs</strong>, o <strong>Explorador</strong> da API e a <strong>Referência</strong>. Guia completo em <a href="docs/pt-BR/painel.md">docs/pt-BR/painel.md</a>.<br><br><sub>Telas com dados de demonstração.</sub></td>
+</tr>
+</table>
+
 ## Começo rápido
 
 > **Primeira vez?** Siga o **[tutorial passo a passo de instalação com Docker](docs/pt-BR/docker.md)**: instalar o Docker na VPS, baixar o código, gerar as chaves, subir, conferir, abrir o painel, HTTPS, firewall, atualizar e backup.
