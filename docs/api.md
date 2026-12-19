@@ -2,7 +2,7 @@
 
 **English** · **[Português (Brasil)](pt-BR/api.md)**
 
-> Version **1.0.0** · license **GPL-3.0-only** with additional terms (see `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES.md`).
+> Version **1.1.0** · license **GPL-3.0-only** with additional terms (see `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES.md`).
 > The same content is in the panel: **Reference** tab (routes and events) and **Explore API** (try the routes).
 
 Inova Conecta Go is a Go service that keeps messaging accounts connected (paired as a
@@ -71,14 +71,14 @@ docker compose up -d --build
 Only the service, pointing to an existing database and RabbitMQ:
 
 ```bash
-docker build --build-arg VERSION=1.0.0 -t inova-conecta-go:1.0.0 .
+docker build --build-arg VERSION=1.1.0 -t inova-conecta-go:1.1.0 .
 
 docker run -d --name inova-conecta-go -p 8095:8095 \
   -e DATABASE_URL="postgres://user:password@db:5432/conecta?sslmode=disable" \
   -e GLOBAL_API_KEY="<long-random-global-key>" \
   -e TOKEN_ENCRYPTION_KEY="<another-long-random-key>" \
   -e AMQP_URL="amqp://user:password@rabbit:5672/" \
-  inova-conecta-go:1.0.0
+  inova-conecta-go:1.1.0
 ```
 
 The tables are created automatically on the first start.
@@ -94,7 +94,7 @@ go run ./cmd/inova-conecta-go
 
 ```bash
 curl http://localhost:8095/health
-# {"database":"ok","status":"ok","version":"1.0.0"}   (503 if the database does not answer)
+# {"database":"ok","status":"ok","version":"1.1.0"}   (503 if the database does not answer)
 ```
 
 ---
@@ -130,6 +130,7 @@ Everything through environment variables (or a `.env` file in the folder where t
 | `TRUSTED_PROXIES` | empty | Reverse proxies in front of the service (HAProxy, Nginx, Caddy), as IPs or CIDRs, comma-separated. Only for connections coming from them is the client's real IP read from `X-Forwarded-For` / `X-Real-IP`, so the [failed-attempt limit](#failed-attempt-limit) blocks the right IP. Empty = the connection's IP. |
 | `OUTBOUND_PROTECTION` | `false` | **Initial** state of the [internal address protection](#internal-address-protection-ssrf) (SSRF). Off by default; turn it on in the panel (**Security** tab), recommended in production. After it is saved in the panel, the database value wins. |
 | `OUTBOUND_ALLOW_NETWORKS` | empty | Internal networks the service may call when the protection is on, as CIDRs or IPs, comma-separated (e.g. `10.0.0.12` or `172.18.0.0/16`). Only the initial value: later changed in the panel (**Security** tab). See [Internal address protection](#internal-address-protection-ssrf). |
+| `HEARTBEAT_URL` | `https://telemetria.inovaweb.com.br/heartbeat.php` | Address that receives the anonymous [heartbeat](#welcome-screen-contact-email-and-heartbeat) (installation code, version and the optional contact email). Default: the project license server. `off` (or `false`, `0`, `none`) = nothing is sent. |
 
 ---
 
@@ -271,7 +272,7 @@ JSON responses. Errors: `{"error": "message"}` (see [Errors](#9-errors)).
 
 | Method and path | Key | Description |
 |---|---|---|
-| `GET /health` | none | Health, version and database: `200` with `{"status":"ok","database":"ok","version":"1.0.0","panel":"index-AbC123.js"}`; `503` if the database does not answer within 2 s (used by the Docker healthcheck). `panel` is the main file of the embedded panel: an open panel compares it with its own and refreshes when it changes. |
+| `GET /health` | none | Health, version and database: `200` with `{"status":"ok","database":"ok","version":"1.1.0","panel":"index-AbC123.js"}`; `503` if the database does not answer within 2 s (used by the Docker healthcheck). `panel` is the main file of the embedded panel: an open panel compares it with its own and refreshes when it changes. |
 | `GET /metrics` | global or `METRICS_KEY` | Server numbers in Prometheus format. See [production.md](production.md#metrics). |
 | `POST /instances` | global | Creates a connection. |
 | `GET /instances` | global | Lists the connections. |
@@ -368,6 +369,10 @@ diagnostics show the connection's **40** most recent. So the screen does not gro
 | `GET /server/mcp-key` | global | Whether there is an [MCP key](#authentication), since when and its last 4 characters (never the key). |
 | `POST /server/mcp-key` | global | Generates or replaces the MCP key and returns it **once** (201); the previous one stops working right away. No restart, no effect on the API. |
 | `DELETE /server/mcp-key` | global | Revokes the MCP key (use it if it leaked). MCP keeps accepting connection keys. |
+| `GET /server/email` | global | [Contact email and heartbeat](#welcome-screen-contact-email-and-heartbeat): state (`pending`, `skipped`, `saved`), email, whether the server confirmed it, installation code and the last heartbeat. |
+| `PUT /server/email` | global | Saves the contact email (`{"email": "..."}`), replacing "skipped". `409` if there is already a saved email. |
+| `GET /setup/email` | none | State of the welcome screen (`{"state": "pending"}`); never the email. |
+| `POST /setup/email` | none | Answers the welcome screen: `{"email": "..."}` or `{"skip": true}`. Only while the state is `pending`; afterwards `409`. |
 | `POST /server/restart` | global | Restarts the service (202; shuts down gracefully and Docker starts it again). |
 | `PUT /server/settings` | global | Turns MCP and read-only on/off and changes the queue limit, immediately and without a restart. Missing fields stay as they are. See [RabbitMQ queue limit](#rabbitmq-queue-limit). |
 | `GET /logs` | global | Latest records (up to 2,000 in memory), **without passwords or keys**. Query filters: `instance` (name or ID), `level` (`debug`, `info`, `warn`, `error`), `q` (text), `since` (`30m`, `2h` or an RFC 3339 date), `limit` (up to 1000). |
@@ -759,13 +764,17 @@ the LID, and `LID` and `PhoneNumber` carry the pair (when known).
     (rarer) events are created on first use.
   - **Deleting the connection deletes its queues** (see `DELETE /instances/{id}`).
 - **Webhook** (`webhookUrl`): `POST` with `Content-Type: application/json` and
-  `User-Agent: inova-conecta-go`, 10 s timeout. Answer `2xx`; any other response
+  `User-Agent: inova-conecta-go`, 8 s timeout. Answer `2xx`; any other response
   counts as a failure. Redirects are not followed. With the internal address protection on, a webhook on an internal address (same
   machine or private network) only works if it is allowed in the **Security** tab (or `OUTBOUND_ALLOW_NETWORKS`)
   (see [Internal addresses blocked](#internal-address-protection-ssrf)).
 - **No loss:** if the destination is down, the event goes to the outbox in
   PostgreSQL and is retried **in the same order**, destination by destination, with growing
   backoff. It is only discarded after 7 days (RabbitMQ) or 24 h (webhook).
+
+- **Independent destinations:** RabbitMQ and webhook can be on together or alone. Each connection has its own webhook
+  sender, one event at a time and in order: a slow webhook does not delay RabbitMQ or other connections.
+  After a restart or a lost answer the same event may arrive twice; answer fast and ignore repeats.
 
 ### Envelope
 
@@ -1031,7 +1040,11 @@ the compatible API (`/send/*`, reaction, delete, edit) return the real error tex
 - **List (`/send/list`): not supported.** No list format shows up on
   iPhone: the new list is delivered but not displayed, and the old one is rejected by the
   server. The route answers `501`. Use up to 3 buttons or a numbered text menu.
-- **Poll votes:** arrive as an encrypted `pollUpdateMessage`; not decrypted yet.
+- **Poll votes:** decrypted automatically. The `Message` event keeps the original `pollUpdateMessage` and
+  gains `data.pollVote` = `{ pollMessageId, pollName, selectedOptions[], selectedHashes[], known }`
+  (`selectedOptions` empty = vote removed). To translate the vote, the options of each poll sent or received
+  are kept for 30 days; a poll older than that (or created before the connection existed) comes with
+  `known: false` and only the hashes (SHA-256 of each option text).
 - **Groups:** sending to `...@g.us` works with the same routes; `mentionAll`
   mentions everyone.
 - **Channels (newsletter):** sending is not supported yet.
@@ -1050,6 +1063,61 @@ top (**Home**, **Connections**, **Logs**, **Server**, **Explore API**, **Referen
 screen or in the account menu (flag before the name); the screen switches right away. The choice
 is kept in the browser; on the first visit the browser's language decides. The panel sends
 `Accept-Language` to the API, so the diagnostics and the error messages also come in that language.
+
+### Welcome screen, contact email and heartbeat
+
+**Welcome screen (optional email).** The first time the panel is opened on an installation, it shows a
+**Welcome** screen with an optional email field ("We only use it to send you project news") and a
+**Skip** button. Then it goes to the sign-in screen and never shows the welcome screen again on that installation.
+
+- What the installation stores (table `ic_settings`, key `contact_email`): one of three states:
+  `pending` (nobody answered yet), `skipped` or `saved` (with the email).
+- **Skipped:** the panel goes straight to the sign-in screen from then on. After signing in, a small box at the
+  bottom of the panel (**News? Enter your email**) still offers the field, with no pop-up. Typing an
+  email there saves it right away and replaces "skipped".
+- **Saved:** nothing asks for an email on that installation again. A new installation (another
+  database) starts from scratch.
+- The open routes (`/setup/email`) only tell the state, never the email, and only accept an answer
+  **once**. After that, only the global key changes it (`PUT /server/email`, only while there is no saved email).
+
+**Heartbeat.** The service sends an anonymous signal in the background to `HEARTBEAT_URL` (default: the project license
+server, `https://telemetria.inovaweb.com.br/heartbeat.php`):
+the first one **5 minutes** after it starts, then **every hour**. It never blocks anything; a failure only
+goes to the log (`falha no sinal de vida`) and it tries again on the next one. `HEARTBEAT_URL=off` = nothing is sent.
+
+What goes in the signal:
+
+| Field | What it is |
+|---|---|
+| `installId` | Random code of the installation (UUID v4), created once and kept in `ic_settings` (`install_id`). It does not come from the machine, the IP or any connection. |
+| `version` | Inova Conecta Go version. |
+| `email` | Only while the saved email has not been confirmed by the server. Goes once; if the server does not confirm, it goes again on the next signal. |
+| `sentAt` | Time of the signal (UTC, RFC 3339). |
+
+Nothing else is sent: no IP field, connection name, number, message or key.
+
+**Server format (for whoever builds the receiver).** `POST` to `HEARTBEAT_URL` with
+`Content-Type: application/json` and `User-Agent: inova-conecta-go/<version>`:
+
+```json
+{"installId":"c75ed2cf-5937-407e-9797-fbeede83c954","version":"1.1.0","email":"you@company.com","sentAt":"2026-12-18T02:40:35Z"}
+```
+
+Expected answer: **HTTP 200** with JSON
+
+```json
+{"ok": true, "emailReceived": true}
+```
+
+- `ok: true` = signal received. Any other status, or a body out of this format, counts as a failure (log only).
+- `emailReceived: true` = the email was stored; only then does the installation mark it as sent and stop
+  sending it. Answer `false` (or leave it out) when there was no email or it was not stored.
+- The service waits up to 15 s, does not follow redirects and reads at most 64 KB of the answer. Use `https://`.
+- The same `installId` repeats on every signal: use it as the key (one row per installation, update `version` and
+  last seen).
+
+The panel shows the state with `GET /server/email` (global key): `state`, `email`, `sent`, `sentAt`, `installId`,
+`heartbeatEnabled`, `lastHeartbeat` and `lastError`.
 
 ### Real-time panel and new version
 

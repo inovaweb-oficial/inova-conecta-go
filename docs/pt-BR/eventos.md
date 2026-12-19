@@ -158,6 +158,7 @@ Campos extras em `data` (fora do evento da whatsmeow):
 | `groupData` (`types.GroupInfo` do grupo) | ✅ usa `Name` como nome do grupo | só em mensagem de grupo; buscar com `GetGroupInfo` (com cache, para não ir ao servidor a cada mensagem) |
 | `quoted` = `{ stanzaID, quotedMessage }` | ✅ fallback do id citado e da mídia de resposta a status | o braço lê primeiro o `contextInfo` da própria mensagem |
 | `isQuoted` | ❌ | sinal booleano |
+| `pollVote` = `{ pollMessageId, pollName, selectedOptions[], selectedHashes[], known }` | ✅ desde 18/12: o braço repassa e o InovaWeb mostra na própria enquete | só em voto de enquete: voto decifrado e traduzido (opções guardadas 30 dias em `ic_polls`) |
 | `referral` | ❌ | origem de anúncio "clique para conversar" (campanha, anúncio, link). **Útil para relatório de anúncios** |
 | `Message.base64` | ✅ usa se vier | arquivo inteiro em base64 (Evolution só manda com `WEBHOOK_FILES`). O braço **baixa e descriptografa sozinho** com `mediaKey` + `directPath`; não é preciso mandar |
 | `Message.mediaUrl` + `Message.mimetype` | ✅ usa se vier | link do arquivo no S3/MinIO (Evolution com MinIO). Não necessário |
@@ -165,7 +166,7 @@ Campos extras em `data` (fora do evento da whatsmeow):
 Descriptografias que o Inova Conecta Go **tem que fazer antes de publicar** (a whatsmeow oferece):
 - **Edição** (`secretEncryptedMessage` com `MESSAGE_EDIT`): `DecryptSecretEncryptedMessage` → publicar como `protocolMessage` tipo 14 com `editedMessage` (é o formato que o braço lê; na Evolution isso só funciona com o patch #128).
 - **Reação criptografada** (`encReactionMessage`): `DecryptReaction` → publicar como `reactionMessage`. ❌ hoje (a Evolution não decifra).
-- **Voto de enquete** (`pollUpdateMessage`): `DecryptPollVote`. ❌ hoje (a Evolution decifra só para o banco dela e não manda o voto).
+- **Voto de enquete** (`pollUpdateMessage`): `DecryptPollVote`. ✅ desde 18/12: o `pollUpdateMessage` sai como veio e o voto decifrado vai em `data.pollVote` (a Evolution decifra só para o banco dela e não manda o voto).
 
 ### 4.2 `SendMessage` (fila `sendmessage`) — 📝 (só marca atividade)
 
@@ -287,7 +288,7 @@ O braço decide o tipo assim (`getMediaType`), na ordem:
 | **Texto com prévia de link** | `extendedTextMessage` (`MediaType: url`) | igual ao texto | ✅ texto; tipo pode sair cru como `url` |
 | **Imagem** | `imageMessage` | `caption`, `mimetype`, `URL`, `directPath`, `mediaKey`, `fileName` (não tem; usa o id), `contextInfo` | ✅ braço baixa e descriptografa |
 | **Vídeo** / **GIF** | `videoMessage` (`gifPlayback`) | idem imagem | ✅ GIF vira vídeo |
-| **Vídeo redondo** (PTV) | `ptvMessage` | — | ❌ o braço não procura `ptvMessage`: mídia não é achada |
+| **Vídeo redondo** (PTV) | `ptvMessage` | mesmos do `videoMessage` | ✅ desde 18/12: o braço lê como vídeo e marca `isPtv` (o chat mostra redondo) |
 | **Áudio / áudio de voz** | `audioMessage` (`ptt: true` = voz) | `mimetype`, `URL`, `directPath`, `mediaKey` | ✅ (não diferencia voz de arquivo de áudio) |
 | **Documento** | `documentMessage` | `caption`, `fileName`, `mimetype`, `URL`, `directPath`, `mediaKey` | ✅ |
 | **Documento com legenda** | `documentWithCaptionMessage.message.documentMessage` | — | ✅ desde que publicado já desembrulhado (a whatsmeow desembrulha) |
@@ -302,7 +303,7 @@ O braço decide o tipo assim (`getMediaType`), na ordem:
 | **Apagada para todos** | `protocolMessage` tipo 0 + `key.ID` | `key.ID` (alvo) | ✅ `messageRevoked` |
 | **Temporárias ligadas/desligadas** | `protocolMessage` tipo 3 + `ephemeralExpiration` | segundos | ✅ mensagem de sistema |
 | **Enquete criada** | `pollCreationMessage` / `V2` / `V3` | `name`, `options[].optionName` | ✅ vira texto "Enquete: ... - opção" |
-| **Voto em enquete** | `pollUpdateMessage` (criptografado) | — | ❌ (precisa `DecryptPollVote`) |
+| **Voto em enquete** | `pollUpdateMessage` (criptografado) + `data.pollVote` decifrado | `selectedOptions[]`, `known` | ✅ desde 18/12: o braço lê `pollVote` e o InovaWeb atualiza a enquete (contagem e quem votou) |
 | **Resposta de botão** | `buttonsResponseMessage` | `selectedDisplayText` | ✅ |
 | **Resposta de lista** | `listResponseMessage` | `title` | ✅ |
 | **Resposta de botão de template** | `templateButtonReplyMessage` | `selectedDisplayText`, `selectedID` | ✅ |

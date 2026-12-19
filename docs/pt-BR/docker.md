@@ -50,8 +50,6 @@ reiniciar (`restart: unless-stopped`).
 
 - Uma **VPS Linux** (Ubuntu 22.04/24.04 ou Debian 12), com acesso `root` ou `sudo`.
   Mínimo: **2 vCPU, 4 GB de RAM e 20 GB de disco** (até umas 50 conexões).
-- **Acesso ao repositório** no GitHub. Ele é **privado**: você precisa de uma conta
-  com acesso à organização `inovaweb-oficial` (veja o passo 4).
 - Opcional, mas recomendado: um **domínio** (ex.: `conecta.suaempresa.com.br`)
   apontando para o IP da VPS, para usar HTTPS.
 
@@ -69,22 +67,12 @@ Se a VPS já tem Docker, pule este passo.
 
 ## 4. Baixar o código
 
-O repositório é privado, então o `git clone` pede login. O jeito mais simples é o
-GitHub CLI:
-
 ```bash
-apt-get install -y git gh          # Ubuntu/Debian
-gh auth login                      # escolha GitHub.com > HTTPS > "Login with a web browser"
-                                   # (ele mostra um código; abra o link no seu computador)
-gh repo clone inovaweb-oficial/inova-conecta-go /opt/inova-conecta-go-src
+apt-get install -y git             # Ubuntu/Debian
+git clone https://github.com/inovaweb-oficial/inova-conecta-go.git /opt/inova-conecta-go-src
 cd /opt/inova-conecta-go-src
-git checkout v1.0.0                # a versão que você quer instalar
+git checkout v1.1.0                # a versão que você quer instalar
 ```
-
-> Alternativa sem o `gh`: crie um **token** no GitHub (Settings > Developer settings >
-> Fine-grained tokens, só leitura do repositório) e use
-> `git clone https://<token>@github.com/inovaweb-oficial/inova-conecta-go.git`.
-> Não guarde o token em arquivo dentro do projeto.
 
 ## 5. Criar o arquivo de configuração (.env)
 
@@ -110,7 +98,7 @@ Abra o arquivo (`nano .env`) e preencha **pelo menos**:
 | `TOKEN_ENCRYPTION_KEY` | criptografa a chave de cada conexão no banco. **Nunca troque depois de usar** e guarde num cofre de senhas | (gerada) |
 | `POSTGRES_PASSWORD` | senha interna do banco | (gerada) |
 | `RABBITMQ_PASSWORD` | senha interna do RabbitMQ | (gerada) |
-| `VERSION` | versão instalada (vira o nome da imagem) | `1.0.0` |
+| `VERSION` | versão instalada (vira o nome da imagem) | `1.1.0` |
 
 Os outros campos já vêm com valores bons. Os mais comuns de mexer:
 
@@ -153,7 +141,7 @@ minuto e rode de novo). Depois:
 
 ```bash
 curl http://localhost:8095/health
-# {"database":"ok","panel":"index-....js","status":"ok","version":"1.0.0"}
+# {"database":"ok","panel":"index-....js","status":"ok","version":"1.1.0"}
 ```
 
 Para ver o que o serviço está fazendo:
@@ -313,14 +301,14 @@ serviço:
 
 ```bash
 cd /opt/inova-conecta-go-src
-docker build --build-arg VERSION=1.0.0 -t inova-conecta-go:1.0.0 .
+docker build --build-arg VERSION=1.1.0 -t inova-conecta-go:1.1.0 .
 
 docker run -d --name inova_conecta_go --restart unless-stopped -p 8095:8095 \
   -e DATABASE_URL="postgres://usuario:senha@host-do-banco:5432/conecta?sslmode=disable" \
   -e GLOBAL_API_KEY="<chave gerada>" \
   -e TOKEN_ENCRYPTION_KEY="<chave gerada>" \
   -e AMQP_URL="amqp://usuario:senha@host-do-rabbit:5672/" \
-  inova-conecta-go:1.0.0
+  inova-conecta-go:1.1.0
 ```
 
 Sem `AMQP_URL`, os eventos vão só por webhook. A lista completa de variáveis está em

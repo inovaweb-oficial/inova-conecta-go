@@ -135,7 +135,8 @@ Main `data.Info` fields: `ID`, `Chat`, `Sender`, `SenderAlt`, `RecipientAlt`, `I
 `IsGroup`, `PushName`, `VerifiedName`, `Timestamp`, `MediaType`, `Type`, `Edit` (`"1"` = edit).
 
 Extra fields in `data`: `groupData` (group info, only in group messages), `quoted`
-(`{ stanzaID, quotedMessage }`), `identity` (section 3).
+(`{ stanzaID, quotedMessage }`), `identity` (section 3) and, only in poll votes, `pollVote`
+(`{ pollMessageId, pollName, selectedOptions[], selectedHashes[], known }`; see the table below).
 
 Media files are **not** embedded: `mediaKey` + `directPath`/`URL` are enough to download and
 decrypt them.
@@ -220,7 +221,7 @@ The service never generates QR codes endlessly (limit `QR_MAX_CODES`, at most 4)
 | Text with link preview | `extendedTextMessage` (`MediaType: url`) |
 | Image | `imageMessage` (`caption`, `mimetype`, `URL`, `directPath`, `mediaKey`) |
 | Video / GIF | `videoMessage` (`gifPlayback`) |
-| Round video (PTV) | `ptvMessage` |
+| Round video (PTV) | `ptvMessage` (same fields as `videoMessage`; the InovaWeb arm shows it round) |
 | Audio / voice note | `audioMessage` (`ptt: true` = voice) |
 | Document | `documentMessage` (`fileName`, `caption`); a document with caption is already unwrapped |
 | Sticker | `stickerMessage` (`isAnimated`) |
@@ -230,7 +231,8 @@ The service never generates QR codes endlessly (limit `QR_MAX_CODES`, at most 4)
 | Edit | `protocolMessage` type 14 + `editedMessage` |
 | Deleted for everyone | `protocolMessage` type 0 + `key.ID` |
 | Disappearing messages on/off | `protocolMessage` type 3 + `ephemeralExpiration` |
-| Poll created | `pollCreationMessage` / `V2` / `V3` |
+| Poll created | `pollCreationMessage` / `V2` / `V3` (options kept 30 days to translate votes) |
+| Poll vote | `pollUpdateMessage` (encrypted, kept as it came) + `data.pollVote` decrypted: `selectedOptions` = texts chosen (empty = vote removed), `known: false` = poll unknown, only `selectedHashes` |
 | Button / list / template replies | `buttonsResponseMessage`, `listResponseMessage`, `templateButtonReplyMessage`, `interactiveResponseMessage` |
 | Business template | `templateMessage` |
 | Reply to a status | `contextInfo.remoteJID = status@broadcast`, media in `contextInfo.quotedMessage` |

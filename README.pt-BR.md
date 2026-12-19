@@ -6,18 +6,24 @@
 
 <br>
 
-[![Versão](https://img.shields.io/badge/versão-1.0.0-10b981?style=for-the-badge)](https://github.com/inovaweb-oficial/inova-conecta-go/releases)
+[![Versão](https://img.shields.io/badge/versão-1.1.0-10b981?style=for-the-badge)](https://github.com/inovaweb-oficial/inova-conecta-go/releases)
 [![Licença GPL-3.0](https://img.shields.io/badge/licença-GPL--3.0-0f766e?style=for-the-badge)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8?style=for-the-badge&logo=go&logoColor=white)](go.mod)
 [![Docker](https://img.shields.io/badge/Docker-pronto-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docs/pt-BR/producao.md)
+[![Docker Hub](https://img.shields.io/badge/Docker%20Hub-imagem-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/r/inovaweb/inova-conecta-go)
 [![Documentação](https://img.shields.io/badge/documentação-api.md-14b8a6?style=for-the-badge)](docs/pt-BR/api.md)
-[![Comunidade](https://img.shields.io/badge/comunidade-participe-0ea5a4?style=for-the-badge)](https://github.com/inovaweb-oficial/inova-conecta-go/issues)
+[![CI](https://img.shields.io/github/actions/workflow/status/inovaweb-oficial/inova-conecta-go/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/inovaweb-oficial/inova-conecta-go/actions/workflows/ci.yml)
+[![Site](https://img.shields.io/badge/site-conectago-10b981?style=for-the-badge)](https://conectago.inovaweb.com.br)
+[![Telegram](https://img.shields.io/badge/Telegram-grupo%20oficial-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/+0hiBzSmp4Q04M2U5)
 [![Apoie](https://img.shields.io/badge/sponsor-%E2%9D%A4-db61a2?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ddgrique)
 
+**[Site](https://conectago.inovaweb.com.br)** ·
+**[Grupo no Telegram](https://t.me/+0hiBzSmp4Q04M2U5)** ·
 **[Instalação com Docker](docs/pt-BR/docker.md)** ·
+**[Imagem no Docker Hub 🐳](https://hub.docker.com/r/inovaweb/inova-conecta-go)** ·
 **[Documentação](docs/pt-BR/api.md)** ·
 **[Segurança](docs/pt-BR/seguranca.md)** ·
-**[Comunidade](https://github.com/inovaweb-oficial/inova-conecta-go/issues)** ·
+**[Issues](https://github.com/inovaweb-oficial/inova-conecta-go/issues)** ·
 **[Suporte](mailto:suporte@inovaweb.com.br)** ·
 **[Apoie ❤️](https://github.com/sponsors/ddgrique)**
 
@@ -96,6 +102,59 @@ Partimos de problemas reais e recorrentes de APIs do mesmo tipo. Por isso o serv
 
 O painel vem embutido no binário em `/painel/`, em **português do Brasil** e em **inglês** (bandeiras na tela de entrada e no menu da conta). Também tem **Logs**, o **Explorador** da API e a **Referência**. Guia completo em [docs/pt-BR/painel.md](docs/pt-BR/painel.md). <sub>Telas com dados de demonstração.</sub>
 
+## Imagem pronta no Docker Hub
+
+<table>
+<tr>
+<td width="120" align="center"><a href="https://hub.docker.com/r/inovaweb/inova-conecta-go"><img src="https://cdn.simpleicons.org/docker/2496ED" width="72" alt="Docker"></a></td>
+<td>
+
+**Não quer compilar nada?** A imagem oficial está no Docker Hub, pronta para rodar:
+
+### 🐳 [hub.docker.com/r/inovaweb/inova-conecta-go](https://hub.docker.com/r/inovaweb/inova-conecta-go)
+
+[![Docker Hub](https://img.shields.io/badge/Docker%20Hub-inovaweb%2Finova--conecta--go-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/r/inovaweb/inova-conecta-go)
+[![Downloads](https://img.shields.io/docker/pulls/inovaweb/inova-conecta-go?style=for-the-badge&logo=docker&logoColor=white&color=2496ED&label=downloads)](https://hub.docker.com/r/inovaweb/inova-conecta-go)
+[![Tamanho](https://img.shields.io/docker/image-size/inovaweb/inova-conecta-go/latest?style=for-the-badge&logo=docker&logoColor=white&color=2496ED&label=tamanho)](https://hub.docker.com/r/inovaweb/inova-conecta-go/tags)
+
+</td>
+</tr>
+</table>
+
+Baixe a imagem:
+
+```bash
+docker pull inovaweb/inova-conecta-go:latest
+```
+
+Rode com o seu PostgreSQL (o RabbitMQ é opcional):
+
+```bash
+docker run -d --name inova-conecta-go --restart unless-stopped -p 8095:8095 \
+  -e DATABASE_URL="postgres://usuario:senha@seu-postgres:5432/conecta?sslmode=disable" \
+  -e GLOBAL_API_KEY="$(openssl rand -hex 32)" \
+  -e TOKEN_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
+  inovaweb/inova-conecta-go:latest
+```
+
+Ou use no Docker Compose, no lugar do `build:`:
+
+```yaml
+services:
+  inova-conecta:
+    image: inovaweb/inova-conecta-go:latest   # ou uma versão fixa, ex.: :1.1.0
+    restart: unless-stopped
+    ports:
+      - "8095:8095"
+    environment:
+      DATABASE_URL: postgres://usuario:senha@postgres:5432/conecta?sslmode=disable
+      GLOBAL_API_KEY: ${GLOBAL_API_KEY}              # no mínimo 32 caracteres
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY}
+      AMQP_URL: amqp://usuario:senha@rabbitmq:5672/  # opcional
+```
+
+Depois abra `http://localhost:8095/painel/`. Guarde a `GLOBAL_API_KEY` e a `TOKEN_ENCRYPTION_KEY`: a chave de criptografia não pode mudar depois da primeira subida. Em produção, fixe uma versão em vez de `latest`. Todas as variáveis estão em [Configuração](#configuração).
+
 ## Começo rápido
 
 > **Primeira vez?** Siga o **[tutorial passo a passo de instalação com Docker](docs/pt-BR/docker.md)**: instalar o Docker na VPS, baixar o código, gerar as chaves, subir, conferir, abrir o painel, HTTPS, firewall, atualizar e backup.
@@ -157,6 +216,7 @@ Variáveis principais (a lista completa e os valores padrão estão em [docs/api
 | `TRUSTED_PROXIES` | IP do proxy reverso na frente (HAProxy, Nginx, Caddy), para o serviço ver o IP real de cada cliente |
 | `OUTBOUND_PROTECTION` | Estado inicial da proteção de endereços internos (SSRF): `false` por padrão; ligue no painel, aba **Segurança** (recomendado em produção) |
 | `OUTBOUND_ALLOW_NETWORKS` | Lista inicial de redes internas que o serviço pode chamar quando a proteção está ligada (ex.: webhook na mesma rede); depois se troca pelo painel |
+| `HEARTBEAT_URL` | Quem recebe o sinal de vida anônimo (código da instalação, versão e o e-mail de contato opcional). Padrão: o servidor de licenças do projeto; `off` = nada é enviado |
 | `CORS_ORIGINS`, `METRICS_KEY`, `LOG_LEVEL`, `LOG_FORMAT` | Origens do navegador, chave do `/metrics` e logs |
 
 **Chaves de acesso:** cabeçalho `apikey: <chave>` (ou `Authorization: Bearer <chave>`). A **chave global** abre tudo, menos o MCP; a **chave da conexão** abre só aquela conexão; o MCP usa a **chave do MCP**, gerada no painel. Chaves erradas demais bloqueiam o IP por um tempo (`429`). Tudo sobre chaves, bloqueio, HTTPS e problemas comuns está no **[guia de segurança](docs/pt-BR/seguranca.md)**.
@@ -219,11 +279,13 @@ Contribuições são bem-vindas!
 4. Toda rota ou evento novo entra em [docs/api.md](docs/pt-BR/api.md), na **Referência** do painel e no `openapi.json` (`web/scripts/gen-openapi.mjs`).
 5. Abra um *pull request* explicando o que mudou e como testou.
 
+Guia completo: **[CONTRIBUTING.md](CONTRIBUTING.md#como-contribuir)**. O GitHub roda os testes a cada envio e a cada pull request.
+
 Toda contribuição é feita sob a licença GPL-3.0 do projeto.
 
 ## Segurança
 
-- Achou uma falha de segurança? **Não abra uma issue pública.** Escreva para **[suporte@inovaweb.com.br](mailto:suporte@inovaweb.com.br)** com o assunto "Segurança".
+- Achou uma falha de segurança? **Não abra uma issue pública.** Escreva para **[suporte@inovaweb.com.br](mailto:suporte@inovaweb.com.br)** com o assunto "Segurança" ou use o formulário privado do GitHub. Como funciona: **[SECURITY.md](SECURITY.md#política-de-segurança)**.
 - Nada de segredos no repositório: o `.env` é ignorado, e o `.env.example` serve de modelo.
 - Os logs não registram o conteúdo das mensagens.
 - As chaves das conexões ficam no banco como hash e como cópia criptografada (AES-256-GCM).
@@ -231,10 +293,15 @@ Toda contribuição é feita sob a licença GPL-3.0 do projeto.
 - O MCP tem chave própria, separada da chave global, que pode ser revogada sem reiniciar.
 - Chaves erradas demais bloqueiam o IP por um tempo (configurável no painel, aba **Segurança**, com botão de desbloquear).
 - A chave global precisa de pelo menos 32 caracteres; erros inesperados nunca mostram detalhes internos; o painel é servido com cabeçalhos de segurança.
+- **Privacidade:** a primeira abertura do painel pede um e-mail **opcional** para novidades do projeto (com **Pular**). Sai de hora em hora para o servidor de licenças do projeto (desliga com `HEARTBEAT_URL=off`) um sinal de vida anônimo só com um código aleatório da instalação, a versão e, uma vez, esse e-mail; nenhum campo de IP, número ou mensagem. Detalhes e o formato do receptor em [docs/pt-BR/api.md](docs/pt-BR/api.md#tela-de-boas-vindas-e-mail-de-contato-e-sinal-de-vida).
 - Para HTTPS, coloque um proxy reverso na frente: veja [producao.md](docs/pt-BR/producao.md#https-com-proxy-reverso).
 - Guia completo, com lista para produção e problemas e soluções: **[docs/pt-BR/seguranca.md](docs/pt-BR/seguranca.md)**. O que mudou em cada versão: [CHANGELOG.md](CHANGELOG.md) (em inglês).
 
 ## Comunidade
+
+- 💬 **[Grupo oficial no Telegram](https://t.me/+0hiBzSmp4Q04M2U5)**: dúvidas, novidades e conversa.
+- 🌐 **[conectago.inovaweb.com.br](https://conectago.inovaweb.com.br)**: site do projeto.
+- 🐛 **[Issues](https://github.com/inovaweb-oficial/inova-conecta-go/issues)**: erros e ideias.
 
 [![Contribuidores](https://contrib.rocks/image?repo=inovaweb-oficial/inova-conecta-go)](https://github.com/inovaweb-oficial/inova-conecta-go/graphs/contributors)
 

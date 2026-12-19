@@ -51,8 +51,6 @@ own if the VPS restarts (`restart: unless-stopped`).
 
 - A **Linux VPS** (Ubuntu 22.04/24.04 or Debian 12) with `root` or `sudo` access.
   Minimum: **2 vCPU, 4 GB RAM and 20 GB disk** (up to about 50 connections).
-- **Access to the repository** on GitHub. It is **private**: you need an account with
-  access to the `inovaweb-oficial` organization (see step 4).
 - Optional but recommended: a **domain** (e.g. `conecta.yourcompany.com`) pointing to
   the VPS IP, to use HTTPS.
 
@@ -70,22 +68,12 @@ If the VPS already has Docker, skip this step.
 
 ## 4. Download the code
 
-The repository is private, so `git clone` asks for a login. The simplest way is the
-GitHub CLI:
-
 ```bash
-apt-get install -y git gh          # Ubuntu/Debian
-gh auth login                      # choose GitHub.com > HTTPS > "Login with a web browser"
-                                   # (it shows a code; open the link on your computer)
-gh repo clone inovaweb-oficial/inova-conecta-go /opt/inova-conecta-go-src
+apt-get install -y git             # Ubuntu/Debian
+git clone https://github.com/inovaweb-oficial/inova-conecta-go.git /opt/inova-conecta-go-src
 cd /opt/inova-conecta-go-src
-git checkout v1.0.0                # the version you want to install
+git checkout v1.1.0                # the version you want to install
 ```
-
-> Without `gh`: create a **token** on GitHub (Settings > Developer settings >
-> Fine-grained tokens, read-only access to the repository) and use
-> `git clone https://<token>@github.com/inovaweb-oficial/inova-conecta-go.git`.
-> Do not store the token in a file inside the project.
 
 ## 5. Create the configuration file (.env)
 
@@ -111,7 +99,7 @@ Open the file (`nano .env`) and fill in **at least**:
 | `TOKEN_ENCRYPTION_KEY` | encrypts each connection key in the database. **Never change it after use** and keep it in a password vault | (generated) |
 | `POSTGRES_PASSWORD` | internal database password | (generated) |
 | `RABBITMQ_PASSWORD` | internal RabbitMQ password | (generated) |
-| `VERSION` | installed version (becomes the image name) | `1.0.0` |
+| `VERSION` | installed version (becomes the image name) | `1.1.0` |
 
 The other fields already have good values. The ones most often changed:
 
@@ -154,7 +142,7 @@ again). Then:
 
 ```bash
 curl http://localhost:8095/health
-# {"database":"ok","panel":"index-....js","status":"ok","version":"1.0.0"}
+# {"database":"ok","panel":"index-....js","status":"ok","version":"1.1.0"}
 ```
 
 To see what the service is doing:
@@ -315,14 +303,14 @@ service:
 
 ```bash
 cd /opt/inova-conecta-go-src
-docker build --build-arg VERSION=1.0.0 -t inova-conecta-go:1.0.0 .
+docker build --build-arg VERSION=1.1.0 -t inova-conecta-go:1.1.0 .
 
 docker run -d --name inova_conecta_go --restart unless-stopped -p 8095:8095 \
   -e DATABASE_URL="postgres://user:password@db-host:5432/conecta?sslmode=disable" \
   -e GLOBAL_API_KEY="<generated key>" \
   -e TOKEN_ENCRYPTION_KEY="<generated key>" \
   -e AMQP_URL="amqp://user:password@rabbit-host:5672/" \
-  inova-conecta-go:1.0.0
+  inova-conecta-go:1.1.0
 ```
 
 Without `AMQP_URL`, events go only over webhook. The full list of variables is in

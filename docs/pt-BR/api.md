@@ -2,7 +2,7 @@
 
 **[English](../api.md)** · **Português (Brasil)**
 
-> Versão **1.0.0** · licença **GPL-3.0-only** com termos adicionais (veja `LICENSE`, `NOTICE` e `THIRD_PARTY_LICENSES.md`).
+> Versão **1.1.0** · licença **GPL-3.0-only** com termos adicionais (veja `LICENSE`, `NOTICE` e `THIRD_PARTY_LICENSES.md`).
 > O mesmo conteúdo aparece no painel: aba **Referência** (rotas e eventos) e **Explorar API** (testar as rotas).
 
 O Inova Conecta Go é um serviço em Go que mantém conexões de contas do WhatsApp
@@ -72,14 +72,14 @@ docker compose up -d --build
 Só o serviço, apontando para um banco e um RabbitMQ que já existem:
 
 ```bash
-docker build --build-arg VERSION=1.0.0 -t inova-conecta-go:1.0.0 .
+docker build --build-arg VERSION=1.1.0 -t inova-conecta-go:1.1.0 .
 
 docker run -d --name inova-conecta-go -p 8095:8095 \
   -e DATABASE_URL="postgres://usuario:senha@db:5432/conecta?sslmode=disable" \
   -e GLOBAL_API_KEY="<chave-global-longa-e-aleatória>" \
   -e TOKEN_ENCRYPTION_KEY="<outra-chave-longa-e-aleatória>" \
   -e AMQP_URL="amqp://usuario:senha@rabbit:5672/" \
-  inova-conecta-go:1.0.0
+  inova-conecta-go:1.1.0
 ```
 
 As tabelas são criadas sozinhas na primeira subida.
@@ -95,7 +95,7 @@ go run ./cmd/inova-conecta-go
 
 ```bash
 curl http://localhost:8095/health
-# {"database":"ok","status":"ok","version":"1.0.0"}   (503 se o banco não responder)
+# {"database":"ok","status":"ok","version":"1.1.0"}   (503 se o banco não responder)
 ```
 
 ---
@@ -131,6 +131,7 @@ Tudo por variáveis de ambiente (ou arquivo `.env` na pasta onde o serviço roda
 | `TRUSTED_PROXIES` | vazio | Proxies reversos na frente do serviço (HAProxy, Nginx, Caddy), em IP ou CIDR, separados por vírgula. Só para conexões vindas deles o IP real do cliente é lido de `X-Forwarded-For` / `X-Real-IP`, para o [limite de tentativas](#limite-de-tentativas) bloquear o IP certo. Vazio = o IP da conexão. |
 | `OUTBOUND_PROTECTION` | `false` | Estado **inicial** da [proteção de endereços internos](#proteção-de-endereços-internos-ssrf) (SSRF). Desligada por padrão; ligue no painel (aba **Segurança**), recomendado em produção. Depois de salvo no painel, vale o do banco. |
 | `OUTBOUND_ALLOW_NETWORKS` | vazio | Redes internas que o serviço pode chamar quando a proteção está ligada, em CIDR ou IP, separadas por vírgula (ex.: `10.0.0.12` ou `172.18.0.0/16`). Só o valor inicial: depois se troca pelo painel (aba **Segurança**). Veja [Proteção de endereços internos](#proteção-de-endereços-internos-ssrf). |
+| `HEARTBEAT_URL` | `https://telemetria.inovaweb.com.br/heartbeat.php` | Endereço que recebe o [sinal de vida](#tela-de-boas-vindas-e-mail-de-contato-e-sinal-de-vida) anônimo (código da instalação, versão e o e-mail de contato opcional). Padrão: o servidor de licenças do projeto. `off` (ou `false`, `0`, `none`) = nada é enviado. |
 
 ---
 
@@ -270,7 +271,7 @@ Respostas em JSON. Erros: `{"error": "mensagem"}` (veja [Erros](#9-erros)).
 
 | Método e caminho | Chave | Descrição |
 |---|---|---|
-| `GET /health` | nenhuma | Saúde, versão e banco: `200` com `{"status":"ok","database":"ok","version":"1.0.0","panel":"index-AbC123.js"}`; `503` se o banco não responder em 2 s (usado pelo healthcheck do Docker). `panel` é o arquivo principal do painel embutido: o painel aberto compara com o seu e se atualiza quando muda. |
+| `GET /health` | nenhuma | Saúde, versão e banco: `200` com `{"status":"ok","database":"ok","version":"1.1.0","panel":"index-AbC123.js"}`; `503` se o banco não responder em 2 s (usado pelo healthcheck do Docker). `panel` é o arquivo principal do painel embutido: o painel aberto compara com o seu e se atualiza quando muda. |
 | `GET /metrics` | global ou `METRICS_KEY` | Números do servidor no formato do Prometheus. Ver [docs/producao.md](producao.md#métricas). |
 | `POST /instances` | global | Cria uma conexão. |
 | `GET /instances` | global | Lista as conexões. |
@@ -367,6 +368,10 @@ diagnóstico mostra os **40** mais recentes da conexão. Ou seja, a tela não cr
 | `GET /server/mcp-key` | global | Se há [chave do MCP](#autenticação), desde quando e os 4 últimos caracteres (nunca a chave). |
 | `POST /server/mcp-key` | global | Gera ou troca a chave do MCP e a devolve **uma vez** (201); a anterior para de valer na hora. Sem reiniciar e sem afetar a API. |
 | `DELETE /server/mcp-key` | global | Revoga a chave do MCP (use se vazou). O MCP continua aceitando chaves de conexão. |
+| `GET /server/email` | global | [E-mail de contato e sinal de vida](#tela-de-boas-vindas-e-mail-de-contato-e-sinal-de-vida): situação (`pending`, `skipped`, `saved`), e-mail, se o servidor confirmou, código da instalação e o último sinal. |
+| `PUT /server/email` | global | Salva o e-mail de contato (`{"email": "..."}`), substituindo o "pulou". `409` se já há e-mail salvo. |
+| `GET /setup/email` | nenhuma | Situação da tela de boas-vindas (`{"state": "pending"}`); nunca o e-mail. |
+| `POST /setup/email` | nenhuma | Responde a tela de boas-vindas: `{"email": "..."}` ou `{"skip": true}`. Só enquanto a situação é `pending`; depois `409`. |
 | `POST /server/restart` | global | Reinicia o serviço (202; encerra com calma e o Docker sobe de novo). |
 | `PUT /server/settings` | global | Liga/desliga o MCP e o só leitura e troca o limite das filas, na hora e sem reiniciar. Campos ausentes ficam como estão. Ver [Limite das filas do RabbitMQ](#limite-das-filas-do-rabbitmq). |
 | `GET /logs` | global | Últimos registros (até 2.000 em memória), **sem senhas nem chaves**. Filtros na query: `instance` (nome ou ID), `level` (`debug`, `info`, `warn`, `error`), `q` (texto), `since` (`30m`, `2h` ou data RFC 3339), `limit` (até 1000). |
@@ -758,13 +763,17 @@ com o LID, e `LID` e `PhoneNumber` trazem o par (quando conhecido).
     eventos (mais raros) nascem no primeiro uso.
   - **Apagar a conexão apaga as filas dela** (veja `DELETE /instances/{id}`).
 - **Webhook** (`webhookUrl`): `POST` com `Content-Type: application/json` e
-  `User-Agent: inova-conecta-go`, tempo limite de 10 s. Responda `2xx`; outra resposta
+  `User-Agent: inova-conecta-go`, tempo limite de 8 s. Responda `2xx`; outra resposta
   conta como falha. Redirecionamentos não são seguidos. Com a proteção de endereços internos ligada, webhook em endereço interno (mesma
   máquina ou rede privada) só funciona se estiver liberado na aba **Segurança** (ou em `OUTBOUND_ALLOW_NETWORKS`)
   (veja [Endereços internos bloqueados](#proteção-de-endereços-internos-ssrf)).
 - **Sem perda:** se o destino estiver fora, o evento vai para a fila de saída no
   PostgreSQL e é reenviado **na mesma ordem**, destino por destino, com espera
   crescente. É descartado só depois de 7 dias (RabbitMQ) ou 24 h (webhook).
+
+- **Destinos independentes:** RabbitMQ e webhook podem ficar ligados juntos ou sozinhos. Cada conexão tem o seu
+  entregador de webhook, um evento por vez e na ordem: webhook lento não atrasa o RabbitMQ nem as outras conexões.
+  Depois de reiniciar o serviço ou de uma resposta perdida, o mesmo evento pode chegar duas vezes; responda rápido e ignore repetidos.
 
 ### Envelope
 
@@ -1029,8 +1038,11 @@ API compatível (`/send/*`, reação, apagar, editar) devolvem o texto real do e
 - **Lista (`/send/list`): não suportada.** Nenhum formato de lista aparece no
   iPhone: a lista nova é entregue mas não é mostrada, e a antiga é recusada pelo
   servidor. A rota responde `501`. Use até 3 botões ou um menu numerado em texto.
-- **Voto de enquete:** chega como `pollUpdateMessage` criptografado; ainda não é
-  decifrado.
+- **Voto de enquete:** decifrado automaticamente. O evento `Message` mantém o `pollUpdateMessage`
+  original e ganha `data.pollVote` = `{ pollMessageId, pollName, selectedOptions[], selectedHashes[], known }`
+  (`selectedOptions` vazio = a pessoa tirou o voto). Para traduzir o voto, as opções de cada enquete enviada
+  ou recebida ficam guardadas por 30 dias; enquete mais antiga (ou criada antes da conexão existir) vem com
+  `known: false` e só os hashes (SHA-256 do texto de cada opção).
 - **Grupos:** envio para `...@g.us` funciona com as mesmas rotas; `mentionAll`
   menciona todos.
 - **Canais (newsletter):** envio ainda não suportado.
@@ -1049,6 +1061,60 @@ topo (**Início**, **Conexões**, **Logs**, **Servidor**, **Explorar API**, **Re
 entrada e no menu da conta (bandeira antes do nome); a tela troca na hora. Fica guardada no
 navegador; na primeira visita vale o idioma do navegador. O painel manda `Accept-Language` para a
 API, então o diagnóstico e as mensagens de erro também vêm nesse idioma.
+
+### Tela de boas-vindas, e-mail de contato e sinal de vida
+
+**Tela de boas-vindas (e-mail opcional).** Na primeira vez que o painel é aberto numa instalação, aparece a
+tela **Boas-vindas!** com um campo de e-mail opcional ("Usamos só para te mandar novidades do projeto") e o botão
+**Pular**. Depois vai para a tela de entrada e não aparece mais naquela instalação.
+
+- O que a instalação guarda (tabela `ic_settings`, chave `contact_email`): uma de três situações:
+  `pending` (ninguém respondeu ainda), `skipped` (pulou) ou `saved` (com o e-mail).
+- **Pulou:** daí em diante o painel vai direto para a tela de entrada. Depois de entrar, uma caixinha no rodapé
+  (**Novidades? Insira seu e-mail**) ainda oferece o campo, sem janela que salta na tela. Digitou, salva na hora e
+  substitui o "pulou".
+- **Salvo:** nada mais pede e-mail naquela instalação. Instalação nova (outro banco) começa do zero.
+- As rotas abertas (`/setup/email`) só dizem a situação, nunca o e-mail, e só aceitam resposta **uma vez**.
+  Depois disso, só a chave global muda (`PUT /server/email`, e só enquanto não há e-mail salvo).
+
+**Sinal de vida.** O serviço manda um sinal anônimo em segundo plano para o `HEARTBEAT_URL` (padrão: o servidor de
+licenças do projeto, `https://telemetria.inovaweb.com.br/heartbeat.php`):
+o primeiro **5 minutos** depois de subir, depois **de hora em hora**. Nunca trava nada; falha vai só para o
+log (`falha no sinal de vida`) e tenta de novo no próximo. `HEARTBEAT_URL=off` = nada é enviado.
+
+O que vai no sinal:
+
+| Campo | O que é |
+|---|---|
+| `installId` | Código aleatório da instalação (UUID v4), criado uma vez e guardado em `ic_settings` (`install_id`). Não vem da máquina, do IP nem de conexão nenhuma. |
+| `version` | Versão do Inova Conecta Go. |
+| `email` | Só enquanto o e-mail salvo não foi confirmado pelo servidor. Vai uma vez; se o servidor não confirmar, vai de novo no próximo sinal. |
+| `sentAt` | Hora do sinal (UTC, RFC 3339). |
+
+Nada mais é enviado: nenhum campo de IP, nome de conexão, número, mensagem ou chave.
+
+**Formato do servidor (para quem monta o receptor).** `POST` para o `HEARTBEAT_URL` com
+`Content-Type: application/json` e `User-Agent: inova-conecta-go/<versão>`:
+
+```json
+{"installId":"c75ed2cf-5937-407e-9797-fbeede83c954","version":"1.1.0","email":"voce@empresa.com","sentAt":"2026-12-18T02:40:35Z"}
+```
+
+Resposta esperada: **HTTP 200** com o JSON
+
+```json
+{"ok": true, "emailReceived": true}
+```
+
+- `ok: true` = sinal recebido. Qualquer outro status, ou corpo fora desse formato, conta como falha (só log).
+- `emailReceived: true` = o e-mail foi gravado; só então a instalação marca como enviado e para de mandar.
+  Responda `false` (ou deixe de fora) quando não veio e-mail ou ele não foi gravado.
+- O serviço espera até 15 s, não segue redirecionamento e lê no máximo 64 KB da resposta. Use `https://`.
+- O mesmo `installId` se repete em todo sinal: use como chave (uma linha por instalação, atualizando `version` e
+  a última vez visto).
+
+O painel vê a situação em `GET /server/email` (chave global): `state`, `email`, `sent`, `sentAt`, `installId`,
+`heartbeatEnabled`, `lastHeartbeat` e `lastError`.
 
 ### Painel em tempo real e versão nova
 
