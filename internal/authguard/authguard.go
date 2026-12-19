@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package authguard limita as tentativas com chave errada: depois de N chaves
 // inválidas em 1 minuto, o IP fica bloqueado por um tempo (resposta 429).
 //

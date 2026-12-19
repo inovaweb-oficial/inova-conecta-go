@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Gera a referência da API (OpenAPI 3.1) a partir da tabela de rotas abaixo,
 // em duas línguas: public/openapi.json (inglês, o padrão para baixar) e
 // public/openapi.pt-BR.json (português). Cada texto vem como L(pt, en).
@@ -30,7 +35,7 @@ function routes(L) {
     { tag: T.sys, m: "get", p: "/health", auth: "nenhuma", s: L("Saúde, versão e banco", "Health, version and database"),
       d: L("200 quando o serviço e o banco respondem; 503 se o banco não responder em 2 s (healthcheck do Docker). panel = arquivo principal do painel embutido: o painel aberto compara com o seu e, se mudou, se atualiza sozinho (versão nova sem Shift+F5).",
         "200 when the service and the database answer; 503 if the database does not answer within 2 s (Docker healthcheck). panel = main file of the embedded panel: an open panel compares it with its own and, if it changed, refreshes on its own (new version without Shift+F5)."),
-      res: { status: "ok", version: "1.0.0", database: "ok", panel: "index-AbC123.js" } },
+      res: { status: "ok", version: "1.1.0", database: "ok", panel: "index-AbC123.js" } },
     { tag: T.sys, m: "get", p: "/metrics", auth: "global", s: L("Métricas (Prometheus)", "Metrics (Prometheus)"),
       d: L("Texto no formato do Prometheus: conexões por status e no ar, RabbitMQ, eventos parados, eventos publicados, entregas, mensagens enviadas, quedas, memória. Aceita também a METRICS_KEY (só abre esta rota).",
         "Prometheus text format: connections by status and online, RabbitMQ, pending events, published events, deliveries, sent messages, drops, memory. Also accepts METRICS_KEY (opens only this route).") },
@@ -73,7 +78,7 @@ function routes(L) {
     { tag: T.diag, m: "get", p: "/server/status", auth: "global", s: L("Status do servidor", "Server status"),
       d: L("Versão, tempo no ar, memória, conexões por status, RabbitMQ, eventos parados, limite das filas (queueLimit: limite, se a política está gravada e as filas que chegaram ao limite e estão descartando as mais antigas) e configurações.",
         "Version, uptime, memory, connections by status, RabbitMQ, pending events, queue limit (queueLimit: the limit, whether the policy is applied and the queues that reached it and are dropping the oldest messages) and settings."),
-      res: { version: "1.0.0", uptime: "3h12m", instances: { total: 3, online: 2, connected: 2, disconnected: 1 }, rabbitmq: { configured: true, connected: true }, outboxPending: 0,
+      res: { version: "1.1.0", uptime: "3h12m", instances: { total: 3, online: 2, connected: 2, disconnected: 1 }, rabbitmq: { configured: true, connected: true }, outboxPending: 0,
         queueLimit: { limit: 15000, applied: true, atLimit: [{ name: L("empresa.comercial.9ce35207.message", "my-company.sales.9ce35207.message"), messages: 15000 }], checkedAt: "2026-12-15T13:40:00-03:00" },
         settings: { ffmpeg: "/usr/bin/ffmpeg", queueNaming: "descriptive", qrMaxCodes: 4, panel: true, mcp: true, mcpReadOnly: false } } },
     { tag: T.diag, m: "get", p: "/server/events", auth: "global", s: L("Eventos em tempo real (SSE)", "Real-time events (SSE)"),
@@ -130,6 +135,22 @@ function routes(L) {
       d: L("A chave do MCP para de valer na hora (use se vazou). O MCP continua aceitando chaves de conexão. Sem reiniciar e sem afetar a API.",
         "The MCP key stops working right away (use it if it leaked). MCP keeps accepting connection keys. No restart and no effect on the API."),
       res: { revoked: true } },
+    { tag: T.diag, m: "get", p: "/server/email", auth: "global", s: L("E-mail de contato e sinal de vida", "Contact email and heartbeat"),
+      d: L("Situação do e-mail de contato opcional (pending = ninguém respondeu, skipped = pulou, saved = salvo), o e-mail, se o servidor do HEARTBEAT_URL confirmou o recebimento, o código aleatório da instalação e o último sinal de vida (de hora em hora; padrão: servidor de licenças do projeto; HEARTBEAT_URL=off = nada é enviado).",
+        "State of the optional contact email (pending = nobody answered, skipped, saved), the email, whether the HEARTBEAT_URL server confirmed it, the random installation code and the last heartbeat (hourly; default: the project license server; HEARTBEAT_URL=off = nothing is sent)."),
+      res: { state: "saved", email: L("voce@empresa.com", "you@company.com"), sent: true, sentAt: "2026-12-18T02:40:35Z", installId: "c75ed2cf-5937-407e-9797-fbeede83c954", heartbeatEnabled: true, lastHeartbeat: "2026-12-18T02:40:35Z" } },
+    { tag: T.diag, m: "put", p: "/server/email", auth: "global", s: L("Salvar o e-mail de contato", "Save the contact email"),
+      d: L("Salva o e-mail (o mesmo da caixinha do rodapé do painel), substituindo o \"pulou\". Vai uma vez no próximo sinal de vida. 409 se já há e-mail salvo; 400 se o formato for inválido.",
+        "Saves the email (the same as the panel footer box), replacing \"skipped\". It goes once in the next heartbeat. 409 if there is already a saved email; 400 if the format is invalid."),
+      body: { email: L("voce@empresa.com", "you@company.com") }, res: { state: "saved", email: L("voce@empresa.com", "you@company.com"), sent: false, installId: "c75ed2cf-5937-407e-9797-fbeede83c954", heartbeatEnabled: true } },
+    { tag: T.sys, m: "get", p: "/setup/email", auth: "nenhuma", s: L("Tela de boas-vindas (situação)", "Welcome screen (state)"),
+      d: L("Aberta, sem chave: diz se o painel deve mostrar a tela de boas-vindas (pending) ou ir para a entrada (skipped, saved). Nunca devolve o e-mail.",
+        "Open, no key: tells whether the panel should show the welcome screen (pending) or go to sign-in (skipped, saved). Never returns the email."),
+      res: { state: "pending" } },
+    { tag: T.sys, m: "post", p: "/setup/email", auth: "nenhuma", s: L("Responder a tela de boas-vindas", "Answer the welcome screen"),
+      d: L("Aberta, sem chave, e só uma vez: {\"email\": \"...\"} salva o e-mail; {\"skip\": true} pula. Depois de respondida, 409 (aí só a chave global muda, em PUT /server/email).",
+        "Open, no key, and only once: {\"email\": \"...\"} saves the email; {\"skip\": true} skips. Once answered, 409 (then only the global key changes it, with PUT /server/email)."),
+      body: { email: L("voce@empresa.com", "you@company.com") }, res: { state: "saved" } },
     { tag: T.diag, m: "put", p: "/server/settings", auth: "global", s: L("Trocar o MCP e o limite das filas", "Change MCP and the queue limit"),
       d: L("Muda na hora, sem reiniciar. Campos ausentes ficam como estão. Desligado, /mcp responde 503. queueMaxLength (0 a 10.000.000; 0 = sem limite) grava no RabbitMQ a política inova-conecta-limite-filas (max-length + overflow drop-head) para todas as filas: passou do limite, descarta só as mensagens mais antigas. Se o RabbitMQ não aceitar, responde 502 e nada muda.",
         "Takes effect immediately, without a restart. Missing fields stay as they are. When off, /mcp answers 503. queueMaxLength (0 to 10,000,000; 0 = no limit) writes the inova-conecta-limite-filas policy (max-length + overflow drop-head) to RabbitMQ for all queues: beyond the limit, only the oldest messages are dropped. If RabbitMQ does not accept it, answers 502 and nothing changes."),
@@ -287,7 +308,7 @@ function build(lang) {
     openapi: "3.1.0",
     info: {
       title: "Inova Conecta Go",
-      version: "1.0.0",
+      version: "1.1.0",
       description: L("API de conexões de mensagens (aparelho conectado). Duas APIs no mesmo servidor: a própria (/instances) e a compatível com o formato da Evolution Go (/instance, /send, /message, /user). Chave no cabeçalho apikey: a global abre tudo (menos o MCP, que usa a chave do MCP), a da conexão só ela. Chaves erradas demais bloqueiam o IP por um tempo (429 com Retry-After). Erro interno inesperado responde 500 com mensagem genérica; falha de envio de mensagem (rotas /send, reagir, apagar, editar) responde 500 com o texto real do erro. Guia completo: docs/pt-BR/api.md; segurança: docs/pt-BR/seguranca.md.",
         "Messaging connections API (linked device). Two APIs on the same server: the native one (/instances) and the one compatible with the Evolution Go format (/instance, /send, /message, /user). Key in the apikey header: the global key opens everything (except MCP, which uses the MCP key), a connection key only that connection. Too many wrong keys block the IP for a while (429 with Retry-After). Unexpected internal errors answer 500 with a generic message; a message send failure (/send routes, react, delete, edit) answers 500 with the real error text. Full guide: docs/api.md; security: docs/security.md."),
       license: { name: "GPL-3.0-only", url: "https://www.gnu.org/licenses/gpl-3.0.html" },

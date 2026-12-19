@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import tailwindcss from "@tailwindcss/vite";

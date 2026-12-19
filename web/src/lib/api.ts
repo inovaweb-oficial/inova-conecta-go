@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Cliente da API. A chave global fica só na aba (sessionStorage) e vai no
 // cabeçalho "apikey" de cada chamada.
 
@@ -134,6 +139,29 @@ export async function health(): Promise<{ status: string; version: string; panel
   return res.json();
 }
 
+// E-mail de contato opcional. A tela de boas-vindas usa as rotas abertas
+// /setup/email do próprio servidor (antes do login, sem chave).
+export type EmailState = "pending" | "skipped" | "saved";
+
+async function setupCall(method: string, body?: unknown): Promise<EmailState> {
+  const res = await fetch(location.origin + "/setup/email", {
+    cache: "no-store", method,
+    headers: { "Accept-Language": getLang(), ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError((data && data.error) || tr(`erro ${res.status}`, `error ${res.status}`), res.status);
+  return data.state;
+}
+
+export const setupEmail = {
+  state: () => setupCall("GET"),
+  save: (email: string) => setupCall("POST", { email }),
+  skip: () => setupCall("POST", { skip: true }),
+};
+
+export type ContactStatus = { state: EmailState; email?: string; sent: boolean; installId: string; heartbeatEnabled: boolean };
+
 export type LogEntry = { time: string; level: string; message: string; instance?: string; attrs?: Record<string, string> };
 export type Check = { id: string; label: string; status: "ok" | "warn" | "fail" | "info"; detail: string; hint?: string };
 export type HistoryEvent = { status: string; reason?: string; at: string };
@@ -159,6 +187,8 @@ const qs = (o: Record<string, string | number | undefined>) =>
   Object.entries(o).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join("&");
 
 export const api = {
+  contactEmail: () => request<ContactStatus>("GET", "/server/email"),
+  saveContactEmail: (email: string) => request<ContactStatus>("PUT", "/server/email", { email }),
   list: () => request<Instance[]>("GET", "/instances"),
   clearDiagnostics: (id: string) => request<{ history: number; logs: number }>("DELETE", `/instances/${id}/diagnostics`),
   get: (id: string) => request<Instance>("GET", `/instances/${id}`),

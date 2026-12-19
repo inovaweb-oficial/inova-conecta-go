@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package serverconf guarda configurações do servidor que podem ser trocadas
 // pelo painel, sem reiniciar (ligar o MCP, o modo só leitura e o limite de
 // mensagens por fila do RabbitMQ). O valor

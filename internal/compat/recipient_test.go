@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 package compat
 
 import "testing"
@@ -5,8 +10,8 @@ import "testing"
 func TestFormatNumber(t *testing.T) {
 	cases := map[string]string{
 		"5545991234568": "554591234568",  // DDD 45, celular com 9: tira o 9
-		"5511991519978": "5511991519978", // DDD 11 (< 31): mantém o 9
-		"5545331519978": "5545331519978", // fixo (começa com 3): mantém
+		"5511999990000": "5511999990000", // DDD 11 (< 31): mantém o 9
+		"5545330001234": "5545330001234", // fixo (começa com 3): mantém
 		"554591234568":  "554591234568",  // já sem o 9: igual
 		"5215512345678": "525512345678",  // México: tira o 1 depois do 52
 		"5491112345678": "541112345678",  // Argentina: tira o 9 depois do 54

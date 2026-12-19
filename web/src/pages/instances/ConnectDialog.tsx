@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 import { useEffect, useRef, useState } from "react";
 import { Loader2, PlugZap, QrCode, RefreshCw, Smartphone } from "lucide-react";
 import { api, blobURL, numberOf, type Instance } from "@/lib/api";

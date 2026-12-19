@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Lê a referência da API (public/openapi*.json, gerada por scripts/gen-openapi.mjs).
 import { getLang, tr } from "@/lib/i18n";
 

@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Eraser, Info, Loader2, RefreshCw, RotateCcw, Send, XCircle } from "lucide-react";
 import { api, type Diagnostics, type Instance, type WebhookResult } from "@/lib/api";

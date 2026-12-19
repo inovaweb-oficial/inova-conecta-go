@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, Download, FileCode2, KeyRound, LibraryBig, Search, ShieldCheck, Webhook } from "lucide-react";
 import { auth, EVENTS } from "@/lib/api";
@@ -30,7 +35,7 @@ const EVENT_NAMES: Record<string, string[]> = {
 
 // O que vem em "data" em cada evento (resumo; detalhes em docs/events.md).
 const EVENT_DATA = (): Record<string, string> => ({
-  Message: tr("{ Info: { ID, Chat, Sender, SenderAlt, IsFromMe, IsGroup, PushName, Timestamp, Type, MediaType, Edit }, Message: { conversation | imageMessage | audioMessage | ... }, identity, groupData? (grupo), quoted? }", "{ Info: { ID, Chat, Sender, SenderAlt, IsFromMe, IsGroup, PushName, Timestamp, Type, MediaType, Edit }, Message: { conversation | imageMessage | audioMessage | ... }, identity, groupData? (group), quoted? }"),
+  Message: tr("{ Info: { ID, Chat, Sender, SenderAlt, IsFromMe, IsGroup, PushName, Timestamp, Type, MediaType, Edit }, Message: { conversation | imageMessage | audioMessage | ... }, identity, groupData? (grupo), quoted?, pollVote? (voto de enquete decifrado) }", "{ Info: { ID, Chat, Sender, SenderAlt, IsFromMe, IsGroup, PushName, Timestamp, Type, MediaType, Edit }, Message: { conversation | imageMessage | audioMessage | ... }, identity, groupData? (group), quoted?, pollVote? (decrypted poll vote) }"),
   SendMessage: tr("Mesmo formato do Message, para a mensagem enviada por esta API (Info.ID = id da mensagem enviada).", "Same format as Message, for the message sent through this API (Info.ID = id of the sent message)."),
   Receipt: "{ Chat, Sender, IsFromMe, IsGroup, MessageIDs[], Timestamp, Type, identity }; o envelope traz state: Delivered | Read | ReadSelf | Played",
   Connected: "{ status: \"open\", jid, pushName }",
@@ -157,7 +162,7 @@ export default function ApiDocs() {
       <div ref={scroller} className="min-w-0 flex-1 overflow-y-auto">
         <div className="space-y-10 px-4 py-8 md:px-10">
           <BlurFade inView>
-            <p className="flex items-center gap-2 text-sm font-bold text-primary"><LibraryBig className="size-4" />{tr("Referência da API · versão 1.0.0 · GPL-3.0", "API Reference · version 1.0.0 · GPL-3.0")}</p>
+            <p className="flex items-center gap-2 text-sm font-bold text-primary"><LibraryBig className="size-4" />{tr("Referência da API · versão 1.1.0 · GPL-3.0", "API Reference · version 1.1.0 · GPL-3.0")}</p>
             <h1 className="mt-1 text-3xl font-extrabold tracking-tight">Inova Conecta Go</h1>
             <p className="mt-2 max-w-2xl text-muted-foreground">
               {tr(<>Cada rota com quem pode chamar, o que faz e exemplos prontos em cURL, JavaScript e Python, e cada evento que a conexão

@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package mcpaudit guarda no banco tudo o que uma IA fez pelo MCP (ferramenta,
 // conexão, quem chamou, resultado), para auditar depois. Fica 90 dias.
 package mcpaudit

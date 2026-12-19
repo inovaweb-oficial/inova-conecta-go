@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 import { useState } from "react";
 import { FlaskConical, Send } from "lucide-react";
 import { api, request, type Instance } from "@/lib/api";

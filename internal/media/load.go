@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package media prepara arquivos para envio: busca (URL, data URI ou base64),
 // detecção de tipo, imagens e miniaturas em Go puro, e as conversões que pedem
 // o ffmpeg (áudio de voz em ogg/opus, figurinha em WebP, dados de vídeo).

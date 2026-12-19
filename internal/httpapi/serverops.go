@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 package httpapi
 
 // Operação do servidor à distância (usada pelo painel, pela API e pelo MCP):
@@ -39,6 +44,8 @@ func (s *Server) registerOperations(route func(string, access, http.HandlerFunc)
 	route("POST /server/mcp-key", globalOnly, s.newMCPKey)
 	route("DELETE /server/mcp-key", globalOnly, s.revokeMCPKey)
 	route("POST /server/restart", globalOnly, s.restartServer)
+	route("GET /server/email", globalOnly, s.getServerEmail)
+	route("PUT /server/email", globalOnly, s.putServerEmail)
 	route("GET /server/events", globalOnly, s.events)
 }
 

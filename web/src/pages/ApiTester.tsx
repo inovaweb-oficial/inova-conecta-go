@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Clock3, Command, Copy, CornerDownLeft, FileJson, History, KeyRound, Loader2, Search, Send, Sparkles, Wand2 } from "lucide-react";

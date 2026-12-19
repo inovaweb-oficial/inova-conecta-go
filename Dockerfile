@@ -1,7 +1,7 @@
 # Versões fixas e exatas (atualizar de propósito, nunca "a mais nova do dia").
 
 # Etapa 1: painel web (React + Vite) -> internal/panel/web
-FROM node:26.15.0-alpine3.25 AS web
+FROM --platform=$BUILDPLATFORM node:26.15.0-alpine3.25 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json web/.npmrc ./
 RUN npm ci --no-audit --no-fund
@@ -9,14 +9,16 @@ COPY web/ ./
 RUN npm run build
 
 # Etapa 2: compilar o binário (com o painel embutido)
-FROM golang:1.27.5-alpine3.25 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.25 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/internal/panel/web ./internal/panel/web
 ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/inova-conecta-go ./cmd/inova-conecta-go
+# Compila para o processador de destino (amd64 ou arm64) sem emulação.
+ARG TARGETOS TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/inova-conecta-go ./cmd/inova-conecta-go
 
 # Etapa 3: imagem final pequena, sem compilador, usuário sem privilégios
 FROM alpine:3.25.0

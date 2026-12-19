@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package instances guarda o cadastro das conexões (instâncias) no Postgres.
 package instances
 
@@ -74,7 +79,13 @@ type Repository struct {
 	box *secret.Box
 	// changed avisa (em tempo real, para o painel) que a conexão mudou.
 	changed func(id string)
+	// tokenRepaired avisa que a chave guardada foi regravada (ver FindByToken).
+	tokenRepaired func(id, name string)
 }
+
+// OnTokenRepaired liga o aviso de chave regravada: a sessão aberta precisa
+// recarregar a chave para voltar a mandar o instanceToken nos eventos.
+func (r *Repository) OnTokenRepaired(fn func(id, name string)) { r.tokenRepaired = fn }
 
 // OnChange liga o aviso de mudança (criar, apagar, status, configuração, proxy).
 func (r *Repository) OnChange(fn func(id string)) { r.changed = fn }
@@ -216,9 +227,40 @@ func (r *Repository) CheckToken(ctx context.Context, id, token string) (bool, er
 
 // FindByToken acha a conexão pela chave (rotas compatíveis com a Evolution Go,
 // que identificam a conexão só pela chave no cabeçalho apikey).
+//
+// Se a cópia cifrada da chave não abre mais (TOKEN_ENCRYPTION_KEY trocada, ou
+// conexão de antes da criptografia), ela é regravada com a chave atual: a chave
+// acabou de conferir pelo hash, então é a certa. Sem isso os eventos saíam sem
+// instanceToken e o InovaWeb descartava o QR e o status.
 func (r *Repository) FindByToken(ctx context.Context, token string) (Instance, error) {
-	return scan(r.db.QueryRowContext(ctx, `SELECT `+columns+` FROM ic_instances WHERE token_hash = $1`, HashToken(token)))
+	var sealed string
+	hash := HashToken(token)
+	inst, err := scan(withExtra{r.db.QueryRowContext(ctx, `SELECT `+columns+`, token_enc FROM ic_instances WHERE token_hash = $1`, hash), []any{&sealed}})
+	if err != nil {
+		return inst, err
+	}
+	if sealed != "" {
+		if plain, openErr := r.box.Open(sealed); openErr == nil && plain == token {
+			return inst, nil
+		}
+	}
+	resealed, err := r.box.Seal(token)
+	if err != nil {
+		return inst, nil // segue autenticada; só não regravou
+	}
+	if err := r.exec(ctx, `UPDATE ic_instances SET token_enc = $3, updated_at = now() WHERE id = $1 AND token_hash = $2`, inst.ID, hash, resealed); err == nil && r.tokenRepaired != nil {
+		r.tokenRepaired(inst.ID, inst.Name)
+	}
+	return inst, nil
 }
+
+// withExtra lê colunas a mais no fim da linha, depois das de scan.
+type withExtra struct {
+	row   scanner
+	extra []any
+}
+
+func (w withExtra) Scan(dest ...any) error { return w.row.Scan(append(dest, w.extra...)...) }
 
 // JIDInUse diz se outra conexão já usa esse número pareado.
 func (r *Repository) JIDInUse(ctx context.Context, jid, exceptID string) (bool, error) {
@@ -282,6 +324,7 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 	r.DeleteHistory(ctx, id)
 	_, _ = r.db.ExecContext(ctx, `DELETE FROM ic_message_status WHERE instance_id = $1`, id)
 	_, _ = r.db.ExecContext(ctx, `DELETE FROM ic_chat_ephemeral WHERE instance_id = $1`, id)
+	_, _ = r.db.ExecContext(ctx, `DELETE FROM ic_polls WHERE instance_id = $1`, id)
 	return r.exec(ctx, `DELETE FROM ic_instances WHERE id = $1`, id)
 }
 

@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 package outbound
 
 import (
@@ -56,9 +61,6 @@ func (d *Dispatcher) ForgetInstance(ctx context.Context, instanceID string) (que
 		d.log.Warn("não foi possível limpar a fila de saída da conexão apagada", "erro", err)
 	} else if n, _ := res.RowsAffected(); n > 0 {
 		d.log.Info("eventos da conexão apagada descartados da fila de saída", "total", n)
-		if _, err := d.loadPending(ctx); err != nil {
-			d.log.Warn("não foi possível recontar a fila de saída", "erro", err)
-		}
 	}
 	return d.CleanupQueues(ctx)
 }

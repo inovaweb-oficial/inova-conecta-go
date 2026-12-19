@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package queuelimit limita quantas mensagens cada fila do RabbitMQ guarda.
 //
 // O limite é uma POLÍTICA do RabbitMQ (max-length + overflow drop-head) que vale

@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package sysinfo mede CPU, memória e disco: do processo, do contêiner (limites
 // do Docker, cgroup v2) e da máquina. No Linux lê /proc e /sys/fs/cgroup; nos
 // outros sistemas só os números do próprio processo vêm preenchidos.

@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package httpapi expõe a API REST do Inova Conecta Go.
 //
 // Autenticação pelo cabeçalho "apikey" (ou "Authorization: Bearer <chave>"):
@@ -20,6 +25,7 @@ import (
 	qrcode "github.com/skip2/go-qrcode"
 
 	"inova-conecta-go/internal/authguard"
+	"inova-conecta-go/internal/heartbeat"
 	"inova-conecta-go/internal/instances"
 	"inova-conecta-go/internal/live"
 	"inova-conecta-go/internal/logbuf"
@@ -50,7 +56,8 @@ type Server struct {
 	audit          *mcpaudit.Store
 	live           *live.Hub
 	restart        func()
-	metricsKey     string // chave só para GET /metrics (opcional)
+	metricsKey     string             // chave só para GET /metrics (opcional)
+	contact        *heartbeat.Service // e-mail de contato opcional e sinal de vida
 }
 
 // AllowOrigins libera chamadas do navegador vindas desses endereços (ex.: o
@@ -101,6 +108,7 @@ func (s *Server) Handler(extra ...func(*http.ServeMux)) http.Handler {
 	}
 	mux.HandleFunc("GET /health", s.health)
 	mux.HandleFunc("GET /metrics", s.metricsAuth(s.metrics))
+	s.registerSetup(mux)
 
 	route := func(pattern string, a access, h http.HandlerFunc) {
 		mux.Handle(pattern, s.auth(a, h))

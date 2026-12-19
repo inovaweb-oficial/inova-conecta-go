@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Inova Conecta Go: API para gerenciar conexões multiaparelho sobre a biblioteca whatsmeow.
 package main
 
@@ -16,6 +21,7 @@ import (
 	"inova-conecta-go/internal/compat"
 	"inova-conecta-go/internal/config"
 	"inova-conecta-go/internal/database"
+	"inova-conecta-go/internal/heartbeat"
 	"inova-conecta-go/internal/httpapi"
 	"inova-conecta-go/internal/instances"
 	"inova-conecta-go/internal/live"
@@ -111,6 +117,16 @@ func main() {
 		log.Error("falha ao iniciar o gerente de sessões", "erro", err)
 		os.Exit(1)
 	}
+	// Chave da conexão regravada (TOKEN_ENCRYPTION_KEY trocada): a sessão aberta
+	// recarrega a chave para os eventos voltarem a sair com instanceToken.
+	repo.OnTokenRepaired(func(id, name string) {
+		log.Warn("chave da conexão regravada com a TOKEN_ENCRYPTION_KEY atual", "instancia", name)
+		go func() {
+			if err := manager.ApplyProfile(context.Background(), id); err != nil {
+				log.Warn("não foi possível recarregar a chave na sessão", "instancia", name, "erro", err)
+			}
+		}()
+	})
 
 	ffmpeg := media.NewFFmpeg(cfg.FFmpegPath)
 	if ffmpeg.Available() {
@@ -173,6 +189,15 @@ func main() {
 	api.SetGuard(guard, strings.TrimSpace(cfg.TrustedProxies) != "")
 	api.SetLive(hub)
 
+	// E-mail de contato opcional (tela de boas-vindas e rodapé do painel) e sinal
+	// de vida anônimo para HEARTBEAT_URL (padrão: servidor de licenças; "off" desliga).
+	if hb, err := heartbeat.New(ctx, db, cfg.HeartbeatURL, version, netguard.Client(15*time.Second, false), log); err != nil {
+		log.Warn("e-mail de contato e sinal de vida desligados", "erro", err)
+	} else {
+		api.SetContact(hb)
+		go hb.Run(ctx)
+	}
+
 	// Auditoria do MCP (90 dias) e reinício pedido pela API/MCP: encerra com
 	// calma (mesmo caminho do SIGTERM); o Docker (restart: unless-stopped) sobe de novo.
 	audit := mcpaudit.New(db, log)
@@ -217,6 +242,9 @@ func main() {
 		for {
 			if n, err := repo.PurgeStatus(ctx); err == nil && n > 0 {
 				log.Info("status antigos de mensagens apagados", "total", n)
+			}
+			if n, err := repo.PurgePolls(ctx); err == nil && n > 0 {
+				log.Info("enquetes antigas apagadas", "total", n)
 			}
 			if n, err := repo.PurgeHistory(ctx); err == nil && n > 0 {
 				log.Info("histórico de status antigo apagado", "total", n)

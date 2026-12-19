@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package logbuf guarda em memória os últimos registros de log (para a rota
 // GET /logs, o painel e o MCP), sem segredos: chaves, senhas e tokens saem
 // mascarados.

@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Segurança: limite de tentativas com chave errada. Regras (quantas tentativas
 // e por quanto tempo bloqueia), IPs que nunca são bloqueados e a lista de IPs
 // bloqueados agora, com o botão de desbloquear (ex.: o próprio sistema errou a chave).

@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 import { useEffect, useState } from "react";
 import { AlertTriangle, Bot, Check, Copy, Eye, KeyRound, Layers, Loader2, Lock, ShieldAlert, Wrench } from "lucide-react";
 import { api, auth, request, type QueueLimit, type ServerStatus } from "@/lib/api";

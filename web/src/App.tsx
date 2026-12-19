@@ -1,10 +1,17 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Bot, ChevronDown, ShieldCheck, Compass, LayoutDashboard, LibraryBig, LogOut, Monitor, Moon, ScrollText, Server, Smartphone, Sun } from "lucide-react";
-import { auth, health } from "@/lib/api";
+import { auth, health, setupEmail } from "@/lib/api";
 import { myBuildID, onReconnected, startLive } from "@/lib/live";
 import { cn } from "@/lib/utils";
 import Login from "@/pages/Login";
+import Welcome from "@/pages/Welcome";
+import { NewsEmail } from "@/components/NewsEmail";
 import { Credits } from "@/components/Credits";
 import { LanguagePicker } from "@/components/LanguagePicker";
 import { tr } from "@/lib/i18n";
@@ -46,6 +53,14 @@ export default function App() {
   const [logged, setLogged] = useState(!!auth.get());
   const [page, setPage] = useState<Page>(pageFromHash());
   const [version, setVersion] = useState("");
+  // Tela de boas-vindas (e-mail opcional): só enquanto ninguém respondeu.
+  // null = ainda conferindo; falhou = segue para o login.
+  const [welcome, setWelcome] = useState<boolean | null>(logged ? false : null);
+
+  useEffect(() => {
+    if (welcome !== null) return;
+    setupEmail.state().then((s) => setWelcome(s === "pending")).catch(() => setWelcome(false));
+  }, [welcome]);
 
   useEffect(() => {
     const onHash = () => setPage(pageFromHash());
@@ -82,6 +97,8 @@ export default function App() {
   const go = useCallback((p: Page) => { location.hash = "/" + p; }, []);
   const logout = useCallback(() => { auth.clear(); setLogged(false); }, []);
 
+  if (!logged && welcome === null) return null;
+  if (!logged && welcome) return <Welcome onDone={() => setWelcome(false)} />;
   if (!logged) return <Login onLogin={() => setLogged(true)} />;
 
   return (
@@ -136,8 +153,9 @@ export default function App() {
         </AnimatePresence>
       </main>
 
-      <footer className="flex-none border-t border-border bg-card/60 px-4 py-1.5">
+      <footer className="flex flex-none flex-wrap items-center justify-center gap-x-6 gap-y-1 border-t border-border bg-card/60 px-4 py-1.5">
         <Credits compact />
+        <NewsEmail />
       </footer>
     </div>
   );

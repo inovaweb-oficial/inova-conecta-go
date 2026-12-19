@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 package config
 
 import "testing"
@@ -49,5 +54,23 @@ func TestOutboundProtectionDefaultOff(t *testing.T) {
 	t.Setenv("OUTBOUND_PROTECTION", "true")
 	if c, _ := Load(); !c.OutboundProtection {
 		t.Fatal("OUTBOUND_PROTECTION=true liga no início")
+	}
+}
+
+func TestHeartbeatURL(t *testing.T) {
+	cases := map[string]string{
+		"":                           DefaultHeartbeatURL,
+		"  ":                         DefaultHeartbeatURL,
+		"off":                        "",
+		"OFF":                        "",
+		"false":                      "",
+		"0":                          "",
+		"none":                       "",
+		"https://meu.exemplo/hb.php": "https://meu.exemplo/hb.php",
+	}
+	for in, want := range cases {
+		if got := heartbeatURL(in); got != want {
+			t.Errorf("heartbeatURL(%q) = %q; quero %q", in, got, want)
+		}
 	}
 }

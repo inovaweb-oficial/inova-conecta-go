@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 package httpapi
 
 import (
@@ -71,6 +76,11 @@ func tr(w http.ResponseWriter, pt, en string) string {
 // mensagem em português; o resto (detalhe depois de ": ") é mantido.
 var errEN = []struct{ pt, en string }{
 	{"JSON inválido", "invalid JSON"},
+	{"e-mail inválido", "invalid email"},
+	{"a tela de boas-vindas já foi respondida", "the welcome screen was already answered"},
+	{"esta instalação já tem um e-mail salvo", "this installation already has a saved email"},
+	{"informe o e-mail ou skip: true", "enter the email or skip: true"},
+	{"recurso desligado", "feature turned off"},
 	{"informe a fila", "enter the queue"},
 	{"limite das filas precisa do RabbitMQ (AMQP_URL)", "the queue limit requires RabbitMQ (AMQP_URL)"},
 	{"nome inválido: use de 1 a 64 letras, números, ponto, hífen ou sublinhado", "invalid name: use 1 to 64 letters, digits, dot, hyphen or underscore"},

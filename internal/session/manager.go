@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package session gerencia as conexões abertas com a whatsmeow: uma sessão por
 // instância, pareamento por QR ou código, reconexão e encerramento.
 package session

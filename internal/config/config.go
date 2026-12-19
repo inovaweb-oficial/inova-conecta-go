@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package config lê a configuração do Inova Conecta Go das variáveis de ambiente.
 //
 // Para desenvolvimento, um arquivo .env na pasta atual é lido, sem sobrescrever
@@ -74,6 +79,10 @@ type Config struct {
 	// Proxies de confiança na frente do serviço (HAProxy, Nginx...): CIDRs ou IPs.
 	// Só deles o IP real do cliente é lido de X-Forwarded-For / X-Real-IP.
 	TrustedProxies string
+	// Endereço que recebe o sinal de vida anônimo (código da instalação, versão
+	// e o e-mail de contato opcional). Padrão: o servidor de licenças do projeto
+	// (DefaultHeartbeatURL). "off" (ou false, 0, none) desliga: nada é enviado.
+	HeartbeatURL string
 }
 
 // MaxQRCodes é o teto de QR codes por pareamento: depois do 4º sem leitura, a
@@ -109,6 +118,7 @@ func Load() (Config, error) {
 		OutboundAllowNetworks: os.Getenv("OUTBOUND_ALLOW_NETWORKS"),
 		OutboundProtection:    strings.ToLower(env("OUTBOUND_PROTECTION", "false")) == "true",
 		TrustedProxies:        os.Getenv("TRUSTED_PROXIES"),
+		HeartbeatURL:          heartbeatURL(os.Getenv("HEARTBEAT_URL")),
 	}
 	if c.QueueNaming != "classic" && c.QueueNaming != "descriptive" {
 		return c, errors.New(`QUEUE_NAMING precisa ser "classic" ou "descriptive"`)
@@ -160,6 +170,21 @@ func Load() (Config, error) {
 		c.QRMaxCodesRequested, c.QRMaxCodes = c.QRMaxCodes, MaxQRCodes
 	}
 	return c, nil
+}
+
+// DefaultHeartbeatURL é o servidor de licenças do projeto (recebe o sinal de vida).
+const DefaultHeartbeatURL = "https://telemetria.inovaweb.com.br/heartbeat.php"
+
+// heartbeatURL: vazio = padrão; off/false/0/none/disabled = desligado ("").
+func heartbeatURL(v string) string {
+	v = strings.TrimSpace(v)
+	switch strings.ToLower(v) {
+	case "":
+		return DefaultHeartbeatURL
+	case "off", "false", "0", "none", "disabled":
+		return ""
+	}
+	return v
 }
 
 func env(key, def string) string {

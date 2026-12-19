@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package metrics guarda contadores simples em memória e os escreve no formato
 // de texto do Prometheus (GET /metrics). Sem dependência externa: cada contador
 // é um atomic, e a escrita só acontece quando alguém pede a rota.

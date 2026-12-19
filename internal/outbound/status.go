@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 package outbound
 
 import (
@@ -38,12 +43,15 @@ type Pending struct {
 }
 
 // PendingList resume a fila de saída por conexão e destino (instanceID vazio = todas).
+// Evento recém-gravado que ainda nem foi tentado está só de passagem: não conta.
 func (d *Dispatcher) PendingList(ctx context.Context, instanceID string) ([]Pending, error) {
 	rows, err := d.db.QueryContext(ctx, `
 		SELECT instance_id, target, destination, count(*), min(created_at),
 			(array_agg(attempts ORDER BY id))[1], (array_agg(last_error ORDER BY id))[1]
 		FROM ic_outbox WHERE ($1 = '' OR instance_id = $1)
-		GROUP BY instance_id, target, destination ORDER BY min(created_at)`, instanceID)
+		GROUP BY instance_id, target, destination
+		HAVING max(attempts) > 0 OR min(created_at) < now() - interval '15 seconds'
+		ORDER BY min(created_at)`, instanceID)
 	if err != nil {
 		return nil, err
 	}

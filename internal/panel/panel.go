@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package panel serve o painel web (Fase 4): páginas estáticas embutidas no
 // binário, que falam com a própria API usando a chave informada no login.
 package panel

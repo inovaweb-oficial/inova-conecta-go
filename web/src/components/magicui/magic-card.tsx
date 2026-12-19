@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Componente da Magic UI (https://magicui.design), licença MIT — ver THIRD_PARTY_LICENSES.md.
 
 import React, { useCallback, useEffect, useRef } from "react"

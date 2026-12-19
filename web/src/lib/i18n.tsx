@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Idioma do painel: português do Brasil ou inglês.
 //
 // Cada texto fica com as duas línguas lado a lado: tr("Conexões", "Connections").

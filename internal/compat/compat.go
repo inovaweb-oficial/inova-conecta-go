@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package compat expõe as rotas no formato da Evolution Go (/instance, /send,
 // /message, /user), para o braço evolution-go-service do InovaWeb comandar o
 // Inova Conecta Go sem mudança nenhuma. Contrato: docs/eventos.md, seção 8.

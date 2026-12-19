@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package live avisa o painel, em tempo real, que algo mudou numa conexão
 // (criada, apagada, status, configuração), venha a mudança do painel, da API,
 // do MCP ou da própria conexão. O painel recebe por SSE (GET /server/events)

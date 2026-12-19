@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package netguard impede (quando ligado) que o servidor busque endereços da rede interna
 // (SSRF) a partir de URLs mandadas por quem usa a API: mídia por URL, prévia
 // de link, foto de perfil e webhook.

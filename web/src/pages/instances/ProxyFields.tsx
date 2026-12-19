@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 import type { Proxy } from "@/lib/api";
 import { Field, Input, Select } from "@/components/ui";
 import { tr } from "@/lib/i18n";

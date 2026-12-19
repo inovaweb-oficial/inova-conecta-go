@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Escolha do idioma do painel: bandeira antes do nome.
 import { LANGS, setLang, useLang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";

@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package secret criptografa valores guardados no banco (ex.: a chave de cada
 // conexão) com AES-256-GCM. A chave vem de TOKEN_ENCRYPTION_KEY.
 package secret

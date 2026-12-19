@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Créditos do projeto (avisos legais exibidos pela interface, GPL-3.0 seções
 // 5(d) e 7(b)): "Inova Conecta Go", copyright e "Desenvolvido por InovaWeb".
 // Fica no rodapé do painel e na tela de entrada.

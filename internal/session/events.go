@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 package session
 
 import (
@@ -27,6 +32,8 @@ type messageData struct {
 	Quoted    *quotedData      `json:"quoted,omitempty"`
 	IsQuoted  bool             `json:"isQuoted,omitempty"`
 	Identity  identity         `json:"identity"`
+	// PollVote é o voto de enquete decifrado (só em pollUpdateMessage).
+	PollVote *pollVoteData `json:"pollVote,omitempty"`
 }
 
 type quotedData struct {
@@ -220,6 +227,10 @@ func (s *Session) handleMessage(ctx context.Context, evt *events.Message) {
 	if !ok {
 		return
 	}
+	// Enquete criada (pelo celular, pela API em outro aparelho ou por outra
+	// pessoa): guarda as opções; voto: decifra e traduz (campo pollVote).
+	s.rememberPoll(evt.Info.ID, msg)
+	data.PollVote = s.decodePollVote(ctx, client, evt)
 	// Tempo das mensagens temporárias da conversa (endereço original e o número).
 	s.learnEphemeral(msg, evt.Info.Chat, data.Message.Info.Chat)
 	s.publish("Message", "", evt.Info.Chat, data)
@@ -372,6 +383,8 @@ func quotedOf(msg *waE2E.Message) *quotedData {
 		ci = msg.GetDocumentMessage().GetContextInfo()
 	case msg.GetVideoMessage() != nil:
 		ci = msg.GetVideoMessage().GetContextInfo()
+	case msg.GetPtvMessage() != nil:
+		ci = msg.GetPtvMessage().GetContextInfo()
 	}
 	if ci.GetStanzaID() == "" || ci.GetQuotedMessage() == nil {
 		return nil
@@ -561,6 +574,8 @@ func (s *Session) publishSent(to types.JID, resp whatsmeow.SendResponse, msg *wa
 	if client := s.getClient(); client != nil && client.Store.ID != nil {
 		info.Sender = client.Store.ID.ToNonAD()
 	}
+	// Enquete enviada pela API: guarda as opções para traduzir os votos.
+	s.rememberPoll(resp.ID, msg)
 	chat := s.resolve(s.m.ctx, to, types.JID{})
 	me := s.me()
 	// Igual às recebidas: desembrulhada (documento com legenda vira

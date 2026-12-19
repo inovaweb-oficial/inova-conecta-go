@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package database abre a conexão com o Postgres e cria as tabelas do Inova Conecta Go.
 //
 // As tabelas de sessão da whatsmeow (prefixo whatsmeow_) são criadas pela própria
@@ -74,6 +79,8 @@ var migrations = []string{
 		last_error      TEXT        NOT NULL DEFAULT '',
 		created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 	)`,
+	// Cada destino de cada conexão lê só a sua parte, na ordem.
+	`CREATE INDEX IF NOT EXISTS ic_outbox_lane_idx ON ic_outbox (instance_id, target, id)`,
 
 	// Fase 3 (compatibilidade com a Evolution Go): nome pode repetir (várias
 	// empresas com uma "Comercial"); quem identifica é a ID e a chave (única).
@@ -161,6 +168,18 @@ var migrations = []string{
 		updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
 		PRIMARY KEY (instance_id, chat)
 	)`,
+
+	// Opções de cada enquete (enviada ou recebida), para traduzir o voto: o voto
+	// decifrado traz só o SHA-256 de cada opção escolhida. Guardado por 30 dias.
+	`CREATE TABLE IF NOT EXISTS ic_polls (
+		instance_id TEXT        NOT NULL,
+		message_id  TEXT        NOT NULL,
+		name        TEXT        NOT NULL DEFAULT '',
+		options     JSONB       NOT NULL,
+		created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+		PRIMARY KEY (instance_id, message_id)
+	)`,
+	`CREATE INDEX IF NOT EXISTS ic_polls_created_idx ON ic_polls (created_at)`,
 }
 
 func Migrate(ctx context.Context, db *sql.DB) error {

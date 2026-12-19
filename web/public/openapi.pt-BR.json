@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Inova Conecta Go",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "API de conexões de mensagens (aparelho conectado). Duas APIs no mesmo servidor: a própria (/instances) e a compatível com o formato da Evolution Go (/instance, /send, /message, /user). Chave no cabeçalho apikey: a global abre tudo (menos o MCP, que usa a chave do MCP), a da conexão só ela. Chaves erradas demais bloqueiam o IP por um tempo (429 com Retry-After). Erro interno inesperado responde 500 com mensagem genérica; falha de envio de mensagem (rotas /send, reagir, apagar, editar) responde 500 com o texto real do erro. Guia completo: docs/pt-BR/api.md; segurança: docs/pt-BR/seguranca.md.",
     "license": {
       "name": "GPL-3.0-only",
@@ -76,7 +76,7 @@
               "application/json": {
                 "example": {
                   "status": "ok",
-                  "version": "1.0.0",
+                  "version": "1.1.0",
                   "database": "ok",
                   "panel": "index-AbC123.js"
                 }
@@ -1061,7 +1061,7 @@
             "content": {
               "application/json": {
                 "example": {
-                  "version": "1.0.0",
+                  "version": "1.1.0",
                   "uptime": "3h12m",
                   "instances": {
                     "total": 3,
@@ -1917,6 +1917,202 @@
                 "example": {
                   "error": "mensagem"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/email": {
+      "get": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "E-mail de contato e sinal de vida",
+        "description": "Situação do e-mail de contato opcional (pending = ninguém respondeu, skipped = pulou, saved = salvo), o e-mail, se o servidor do HEARTBEAT_URL confirmou o recebimento, o código aleatório da instalação e o último sinal de vida (de hora em hora; padrão: servidor de licenças do projeto; HEARTBEAT_URL=off = nada é enviado).",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "state": "saved",
+                  "email": "voce@empresa.com",
+                  "sent": true,
+                  "sentAt": "2026-12-18T02:40:35Z",
+                  "installId": "c75ed2cf-5937-407e-9797-fbeede83c954",
+                  "heartbeatEnabled": true,
+                  "lastHeartbeat": "2026-12-18T02:40:35Z"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Diagnóstico"
+        ],
+        "summary": "Salvar o e-mail de contato",
+        "description": "Salva o e-mail (o mesmo da caixinha do rodapé do painel), substituindo o \"pulou\". Vai uma vez no próximo sinal de vida. 409 se já há e-mail salvo; 400 se o formato for inválido.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "state": "saved",
+                  "email": "voce@empresa.com",
+                  "sent": false,
+                  "installId": "c75ed2cf-5937-407e-9797-fbeede83c954",
+                  "heartbeatEnabled": true
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP bloqueado por chaves erradas demais (cabeçalho Retry-After com os segundos que faltam). Desbloqueie na aba Segurança.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "muitas tentativas com chave inválida: este IP (203.0.113.9) está bloqueado por mais 15 min. Desbloqueie no painel, aba Segurança"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "email": "voce@empresa.com"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/setup/email": {
+      "get": {
+        "tags": [
+          "Sistema"
+        ],
+        "summary": "Tela de boas-vindas (situação)",
+        "description": "Aberta, sem chave: diz se o painel deve mostrar a tela de boas-vindas (pending) ou ir para a entrada (skipped, saved). Nunca devolve o e-mail.",
+        "x-auth": "nenhuma",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "state": "pending"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Sistema"
+        ],
+        "summary": "Responder a tela de boas-vindas",
+        "description": "Aberta, sem chave, e só uma vez: {\"email\": \"...\"} salva o e-mail; {\"skip\": true} pula. Depois de respondida, 409 (aí só a chave global muda, em PUT /server/email).",
+        "x-auth": "nenhuma",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "example": {
+                  "state": "saved"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Erro",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "mensagem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "email": "voce@empresa.com"
               }
             }
           }

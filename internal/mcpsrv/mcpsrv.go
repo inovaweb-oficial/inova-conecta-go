@@ -1,3 +1,8 @@
+// Inova Conecta Go
+// Desenvolvido por Inova Web (criador do sistema).
+// Instagram: @ddgrique
+// Site: https://conectago.inovaweb.com.br
+
 // Package mcpsrv expõe o Inova Conecta Go como servidor MCP (Model Context
 // Protocol) em /mcp, para uma IA operar as conexões: ver, diagnosticar, mudar
 // configurações, conectar, reconectar e (com confirmação) apagar.
