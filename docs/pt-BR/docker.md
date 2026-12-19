@@ -87,14 +87,20 @@ cp .env.example .env
 Gere **uma chave diferente para cada campo** (rode o comando uma vez por campo e copie):
 
 ```bash
-openssl rand -base64 32
+openssl rand -hex 32
 ```
+
+> [!IMPORTANT]
+> Use `-hex`, e não `-base64`. As senhas do PostgreSQL e do RabbitMQ entram dentro de um
+> endereço de conexão, e o Base64 pode gerar uma `/`, que quebra esse endereço: o serviço não
+> sobe. Se criar a senha à mão, use só letras e números.
+> (O comentário do `.env.example` da `v1.1.0` ainda cita Base64: ignore.)
 
 Abra o arquivo (`nano .env`) e preencha **pelo menos**:
 
 | Campo | O que é | Exemplo |
 |---|---|---|
-| `GLOBAL_API_KEY` | chave mestra da API e do painel (é a que o seu sistema usa para chamar a API). **Mínimo de 32 caracteres**: o comando acima gera 44 | (gerada) |
+| `GLOBAL_API_KEY` | chave mestra da API e do painel (é a que o seu sistema usa para chamar a API). **Mínimo de 32 caracteres**: o comando acima gera 64 | (gerada) |
 | `TOKEN_ENCRYPTION_KEY` | criptografa a chave de cada conexão no banco. **Nunca troque depois de usar** e guarde num cofre de senhas | (gerada) |
 | `POSTGRES_PASSWORD` | senha interna do banco | (gerada) |
 | `RABBITMQ_PASSWORD` | senha interna do RabbitMQ | (gerada) |
@@ -284,7 +290,8 @@ Restauração e detalhes: [producao.md, Backup](producao.md#backup-e-restauraç�
 | QR expira sem ler | são 4 QR (uns 2 minutos); peça **Conectar** de novo |
 | conexão cai e volta toda hora | aba **Diagnóstico** da conexão: mostra o motivo e o que fazer |
 | seu sistema não recebe os eventos | aba **Diagnóstico** da conexão: "webhook respondendo" e "RabbitMQ"; e o botão **Testar webhook**. "Endereço interno bloqueado": libere o IP do webhook na aba **Segurança** > **Endereços internos** |
-| o serviço não sobe: `GLOBAL_API_KEY ... pelo menos 32 caracteres` | gere uma chave maior (`openssl rand -base64 32`), troque no `.env` e no seu sistema |
+| o serviço não sobe: `GLOBAL_API_KEY ... pelo menos 32 caracteres` | gere uma chave maior (`openssl rand -hex 32`), troque no `.env` e no seu sistema |
+| o serviço fica reiniciando e o log mostra endereço ou porta inválida do banco ou do RabbitMQ | alguma senha tem `/` ou outro símbolo. Gere novas com `openssl rand -hex 32` e troque [como mostrado abaixo](#trocar-uma-senha-que-tem-símbolos) |
 | a API responde `429` (muitas tentativas) | o IP errou a chave várias vezes: corrija a chave e desbloqueie na aba **Segurança** |
 | errei a `TOKEN_ENCRYPTION_KEY` | volte a chave antiga; com outra chave, as conexões precisam ser criadas de novo |
 
@@ -293,6 +300,19 @@ do painel, gere a **chave do MCP** lá (a chave global não vale no MCP) e siga 
 
 Tudo sobre chaves, bloqueio de IP, endereços internos e HTTPS, com problemas e soluções, está no
 [guia de segurança](seguranca.md).
+
+### Trocar uma senha que tem símbolos
+
+O banco e o RabbitMQ guardam a senha da primeira subida, então trocar só o `.env` não basta.
+Coloque as senhas novas no `.env` e rode, na pasta `deploy/` (nada se perde):
+
+```bash
+docker exec inova_conecta_postgres psql -U conecta -d conecta -c "ALTER USER conecta PASSWORD 'NOVA_SENHA_POSTGRES'"
+docker exec inova_conecta_rabbitmq rabbitmqctl change_password conecta 'NOVA_SENHA_RABBITMQ'
+docker compose up -d
+```
+
+Não troque a `TOKEN_ENCRYPTION_KEY`: ela pode ter símbolos, porque não entra em endereço.
 
 ## 15. Sem o Compose: só o contêiner do serviço
 

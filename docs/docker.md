@@ -88,14 +88,20 @@ cp .env.example .env
 Generate **a different key for each field** (run the command once per field and copy it):
 
 ```bash
-openssl rand -base64 32
+openssl rand -hex 32
 ```
+
+> [!IMPORTANT]
+> Use `-hex`, not `-base64`. The PostgreSQL and RabbitMQ passwords go inside a connection
+> address, and Base64 may produce a `/`, which breaks that address: the service does not start.
+> If you choose your own passwords, use only letters and numbers.
+> (The comment in the `.env.example` of `v1.1.0` still mentions Base64: ignore it.)
 
 Open the file (`nano .env`) and fill in **at least**:
 
 | Field | What it is | Example |
 |---|---|---|
-| `GLOBAL_API_KEY` | master key for the API and the panel (the one your system uses to call the API). **At least 32 characters**: the command above gives 44 | (generated) |
+| `GLOBAL_API_KEY` | master key for the API and the panel (the one your system uses to call the API). **At least 32 characters**: the command above gives 64 | (generated) |
 | `TOKEN_ENCRYPTION_KEY` | encrypts each connection key in the database. **Never change it after use** and keep it in a password vault | (generated) |
 | `POSTGRES_PASSWORD` | internal database password | (generated) |
 | `RABBITMQ_PASSWORD` | internal RabbitMQ password | (generated) |
@@ -285,7 +291,8 @@ useless. Restore and details: [production.md, Backup](production.md#backup-and-r
 | the QR expires without being scanned | there are 4 QR codes (about 2 minutes); ask to **Connect** again |
 | the connection keeps dropping and coming back | the connection's **Diagnostics** tab shows the reason and what to do |
 | your system does not receive the events | the connection's **Diagnostics** tab: "webhook responding" and "RabbitMQ"; and the **Test webhook** button. "Internal address blocked": allow the webhook's IP in the **Security** tab > **Internal addresses** |
-| the service does not start: `GLOBAL_API_KEY ... pelo menos 32 caracteres` | generate a longer key (`openssl rand -base64 32`), change it in `.env` and in your system |
+| the service does not start: `GLOBAL_API_KEY ... pelo menos 32 caracteres` | generate a longer key (`openssl rand -hex 32`), change it in `.env` and in your system |
+| the service keeps restarting and the log shows an invalid address or port for the database or RabbitMQ | a password has a `/` or another symbol. Generate new ones with `openssl rand -hex 32` and change them [as shown below](#changing-a-password-that-has-symbols) |
 | the API answers `429` (too many attempts) | the IP got the key wrong several times: fix the key and unblock it in the **Security** tab |
 | wrong `TOKEN_ENCRYPTION_KEY` | put the old key back; with another key, the connections must be created again |
 
@@ -295,6 +302,19 @@ the instructions.
 
 Everything about keys, IP blocking, internal addresses and HTTPS, with troubleshooting, is in the
 [security guide](security.md).
+
+### Changing a password that has symbols
+
+The database and RabbitMQ keep the password from the first start, so changing only the `.env` is
+not enough. Put the new passwords in `.env` and run, in the `deploy/` folder (nothing is lost):
+
+```bash
+docker exec inova_conecta_postgres psql -U conecta -d conecta -c "ALTER USER conecta PASSWORD 'NEW_POSTGRES_PASSWORD'"
+docker exec inova_conecta_rabbitmq rabbitmqctl change_password conecta 'NEW_RABBITMQ_PASSWORD'
+docker compose up -d
+```
+
+Do not change `TOKEN_ENCRYPTION_KEY`: it may have symbols, it does not go inside an address.
 
 ## 15. Without Compose: only the service container
 

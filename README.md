@@ -133,7 +133,7 @@ Run it with your own PostgreSQL (RabbitMQ is optional):
 docker run -d --name inova-conecta-go --restart unless-stopped -p 8095:8095 \
   -e DATABASE_URL="postgres://user:password@your-postgres:5432/conecta?sslmode=disable" \
   -e GLOBAL_API_KEY="$(openssl rand -hex 32)" \
-  -e TOKEN_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
+  -e TOKEN_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
   inovaweb/inova-conecta-go:latest
 ```
 
@@ -167,7 +167,7 @@ cd inova-conecta-go/deploy
 cp .env.example .env
 ```
 
-Fill in the `.env` (generate each key with `openssl rand -base64 32`, a different one for each field) and start:
+Fill in the `.env` (generate each key with `openssl rand -hex 32`, a different one for each field; do not use Base64, its `/` breaks the database address) and start:
 
 ```bash
 docker compose up -d --build

@@ -53,8 +53,13 @@ cp .env.example .env
 Fill in `.env`. Generate each key like this (a different one for each field):
 
 ```bash
-openssl rand -base64 32
+openssl rand -hex 32
 ```
+
+> [!IMPORTANT]
+> Use `-hex`, not `-base64`. The PostgreSQL and RabbitMQ passwords go inside a connection
+> address, and Base64 may produce a `/`, which breaks that address: the service does not start.
+> If you choose your own passwords, use only letters and numbers.
 
 | Field | Note |
 |---|---|
