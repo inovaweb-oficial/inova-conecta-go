@@ -158,6 +158,8 @@ Depois abra `http://localhost:8095/painel/`. Guarde a `GLOBAL_API_KEY` e a `TOKE
 ## Começo rápido
 
 > **Primeira vez?** Siga o **[tutorial passo a passo de instalação com Docker](docs/pt-BR/docker.md)**: instalar o Docker na VPS, baixar o código, gerar as chaves, subir, conferir, abrir o painel, HTTPS, firewall, atualizar e backup.
+>
+> **Vai instalar ou operar com a ajuda de uma IA?** Peça para ela ler antes o **[AGENTS.md](AGENTS.md)**: chaves, backup e a **[configuração obrigatória do RabbitMQ](docs/pt-BR/producao.md#configuração-do-rabbitmq)**.
 
 Requisitos: **Docker 24+** com o plugin `docker compose`.
 

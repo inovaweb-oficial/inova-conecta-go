@@ -18,7 +18,8 @@ bem e como trocar a Evolution Go pelo Inova Conecta Go.
 7. [Métricas](#métricas)
 8. [Logs](#logs)
 9. [Memória e CPU](#memória-e-cpu)
-10. [Trocar a Evolution Go pelo Inova Conecta Go](#trocar-a-evolution-go-pelo-inova-conecta-go)
+10. [Configuração do RabbitMQ](#configuração-do-rabbitmq)
+11. [Trocar a Evolution Go pelo Inova Conecta Go](#trocar-a-evolution-go-pelo-inova-conecta-go)
 
 ---
 
@@ -30,7 +31,7 @@ Arquivos na pasta `deploy/`:
 |---|---|
 | `docker-compose.yml` | Os três serviços abaixo, com verificação de saúde, limite de memória e logs rotativos |
 | `.env.example` | Modelo das variáveis. Copie para `.env` e preencha (o `.env` nunca vai para o git) |
-| `rabbitmq.conf` | Limites de memória e disco do RabbitMQ |
+| `rabbitmq.conf` | Limites do RabbitMQ: memória, disco, canais e conexões. Veja [Configuração do RabbitMQ](#configuração-do-rabbitmq) |
 
 | Serviço | Imagem | Porta | Observação |
 |---|---|---|---|
@@ -337,6 +338,84 @@ docker logs --since 1h inova_conecta_go     # última hora
 - O RabbitMQ para de aceitar mensagens ao usar 60% do limite dele ou com menos de
   2 GB de disco livre (`rabbitmq.conf`). Nesse caso, os eventos esperam na fila de
   saída do serviço, sem perda.
+
+## Configuração do RabbitMQ
+
+> [!IMPORTANT]
+> O `deploy/rabbitmq.conf` do Compose já vem com estes valores. **Se você usa o seu próprio
+> RabbitMQ, ou um Compose sem esse arquivo (como o exemplo do Docker Hub), aplique-os você mesmo.**
+> Sem eles, tudo funciona no começo e quebra quando o número de conexões cresce.
+
+### Valores
+
+| Configuração | Use | Padrão do RabbitMQ 4.4 | Por quê |
+|---|---|---|---|
+| `max_channels_per_connection` | `2048` | `256` | Consumidores como o InovaWeb abrem **um canal por fila** numa única conexão, e cada conexão tem umas 10 filas. Com o padrão, o consumidor para de abrir filas perto de **25 conexões** e deixa de receber os eventos. |
+| `max_connections` | `20000` | sem limite | Teto contra um cliente preso em reconexão, bem acima do uso normal. |
+| `tcp_listen_options.backlog` | `4096` | `128` | Muitos consumidores reconectando juntos (depois de um reinício) não são recusados. |
+| `vm_memory_high_watermark.relative` | `0.6` | `0.6` | Para de aceitar mensagens ao usar 60% do limite de memória, em vez de cair. Os eventos esperam na fila de saída do serviço, sem perda. |
+| `total_memory_available_override_value` | igual ao `RABBITMQ_MEMORY` (`1GB`) | a máquina inteira | **O RabbitMQ não enxerga o limite de memória do contêiner.** Sem esta linha, os 60% acima são calculados sobre o servidor inteiro: o Docker mata o RabbitMQ no limite do contêiner antes de o alarme proteger. |
+| `disk_free_limit.absolute` | `2GB` | `50MB` | Para de aceitar mensagens antes de o disco encher. |
+
+Copie de [`deploy/rabbitmq.conf`](../../deploy/rabbitmq.conf).
+
+### Limite de memória
+
+- **Sempre dê um limite de memória ao contêiner do RabbitMQ** (`RABBITMQ_MEMORY`), para ele não sufocar o banco.
+- **Informe esse limite ao RabbitMQ** com `total_memory_available_override_value` no `rabbitmq.conf`,
+  com o mesmo valor. O RabbitMQ não lê o limite do contêiner: num teste com contêiner de 4 GB num
+  servidor de 16 GB, o alarme ficou em 10 GB, ou seja, nunca dispararia.
+- `RABBITMQ_MEMORY` vem com `1g`, suficiente para dezenas de conexões. Com muitas conexões, ou com
+  um consumidor que pode ficar horas fora (as mensagens se acumulam nas filas), use `4g` e
+  `total_memory_available_override_value = 4GB`.
+- Para conferir: `docker exec inova_conecta_rabbitmq rabbitmqctl -q status | grep -i "high watermark"`
+  deve mostrar 60% do seu limite (`0.6 gb` para 1 GB, `2.4 gb` para 4 GB).
+
+### Um usuário para cada consumidor
+
+O Compose cria um usuário (`RABBITMQ_USER`), usado pelo próprio serviço. **Não compartilhe.**
+Crie um usuário para cada sistema que consome as filas e outro para as pessoas:
+
+```bash
+for u in meu-sistema eu; do
+  P=$(openssl rand -hex 32)
+  docker exec inova_conecta_rabbitmq rabbitmqctl add_user "$u" "$P" >/dev/null
+  docker exec inova_conecta_rabbitmq rabbitmqctl set_permissions -p / "$u" ".*" ".*" ".*" >/dev/null
+  echo "$u: $P"     # guarde num cofre de senhas
+done
+docker exec inova_conecta_rabbitmq rabbitmqctl set_user_tags meu-sistema management
+docker exec inova_conecta_rabbitmq rabbitmqctl set_user_tags eu administrator
+```
+
+- Assim, trocar a senha ou os limites do usuário de uma pessoa nunca derruba o serviço nem o
+  consumidor.
+- Usuário novo **sem permissão** no vhost `/` entra na página de gerenciamento, mas toda conexão é
+  recusada (`ACCESS_REFUSED`). A linha `set_permissions` acima evita isso.
+- `management` deixa o consumidor usar a API de gerenciamento (porta `15672`) para listar as filas;
+  `administrator` é só para pessoas.
+- Gere as senhas com `openssl rand -hex 32`: uma `/` quebra o endereço `amqp://`.
+
+### Conferir e aplicar
+
+```bash
+# valores em vigor (esperado: 2048, 20000 e 4096)
+docker exec inova_conecta_rabbitmq rabbitmqctl -q environment | grep -E "channel_max|connection_max|backlog"
+
+# depois de editar o rabbitmq.conf: reinicie só o RabbitMQ (uns 20 segundos)
+docker compose restart rabbitmq
+```
+
+Durante o reinício, o serviço guarda os eventos na fila de saída e envia quando o RabbitMQ volta.
+Os consumidores precisam reconectar sozinhos (o InovaWeb reconecta).
+
+### Sintomas
+
+| O que aparece | Causa | Solução |
+|---|---|---|
+| O consumidor para de receber eventos depois de entrarem mais conexões; o log cita `channel_max` | limite de canais por conexão | `max_channels_per_connection = 2048` e reiniciar o RabbitMQ |
+| `ACCESS_REFUSED` ou "login recusado" | senha errada, ou usuário sem permissão no vhost `/` | `set_permissions` (acima); confira a senha no endereço `amqp://` |
+| Conexões no estado `blocked`; eventos esperando na fila de saída | alarme de memória ou de disco | aumente `RABBITMQ_MEMORY` ou libere disco; confira se o consumidor está lendo |
+| O serviço não sobe, endereço ou porta inválida do RabbitMQ | senha com `/` ou outro símbolo | gere com `openssl rand -hex 32` |
 
 ## Trocar a Evolution Go pelo Inova Conecta Go
 

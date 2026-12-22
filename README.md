@@ -158,6 +158,8 @@ Then open `http://localhost:8095/painel/`. Keep the `GLOBAL_API_KEY` and the `TO
 ## Quick start
 
 > **First time?** Follow the **[step-by-step Docker installation tutorial](docs/docker.md)**: install Docker on the VPS, download the code, generate the keys, start, check, open the panel, HTTPS, firewall, updates and backup.
+>
+> **Using an AI assistant to install or operate it?** Ask it to read **[AGENTS.md](AGENTS.md)** first: keys, backup and the required **[RabbitMQ settings](docs/production.md#rabbitmq-settings)**.
 
 Requirements: **Docker 24+** with the `docker compose` plugin.
 

@@ -3,6 +3,23 @@
 All notable changes to Inova Conecta Go. Details and how-tos in the
 [security guide](docs/security.md) and in [docs/api.md](docs/api.md).
 
+## Unreleased
+
+### Changed
+- **Recommended RabbitMQ settings** in `deploy/rabbitmq.conf`: `max_channels_per_connection = 2048`
+  (RabbitMQ 4.4 defaults to 256, and consumers that open one channel per queue, such as InovaWeb, stop
+  receiving events at about 25 connections), `max_connections = 20000` and `tcp_listen_options.backlog = 4096`.
+- **RabbitMQ memory alarm fixed:** RabbitMQ does not read the container memory limit, so the 60% alarm was
+  calculated over the whole server and never fired before Docker killed the container.
+  `total_memory_available_override_value` now matches `RABBITMQ_MEMORY` (default `1GB`): keep both equal.
+
+### Docs
+- New **RabbitMQ settings** section in the production guide: values and why, memory limit, one user per
+  consumer, how to check and apply, symptoms.
+- New **AGENTS.md** with the installation and operation rules for AI assistants.
+- Keys and passwords are generated with `openssl rand -hex 32`: Base64 may produce a `/`, which breaks the
+  database and RabbitMQ addresses.
+
 ## 1.1.0
 
 ### Added

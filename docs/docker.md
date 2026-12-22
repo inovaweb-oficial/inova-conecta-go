@@ -285,6 +285,7 @@ useless. Restore and details: [production.md, Backup](production.md#backup-and-r
 |---|---|
 | `defina GLOBAL_API_KEY no .env` on start | the field is missing in `.env` (step 5) |
 | `port is already allocated` | the port is in use: change `CONECTA_PORT` (or `RABBITMQ_AMQP_PORT`) in `.env` |
+| your system stops receiving events after more connections are added | RabbitMQ channel limit: see [RabbitMQ settings](production.md#rabbitmq-settings) (the Compose already has the right values) |
 | RabbitMQ stays `starting` for more than 2 minutes | `docker compose logs rabbitmq`; it is usually low memory on the VPS |
 | `/health` answers `503` | the database did not answer: `docker compose logs postgres` |
 | the panel opens but does not sign in | check the **API URL** (without `/painel/`) and the `GLOBAL_API_KEY` |

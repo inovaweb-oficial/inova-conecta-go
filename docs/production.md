@@ -18,7 +18,8 @@ switch from Evolution Go to Inova Conecta Go.
 7. [Metrics](#metrics)
 8. [Logs](#logs)
 9. [Memory and CPU](#memory-and-cpu)
-10. [Switching from Evolution Go](#switching-from-evolution-go)
+10. [RabbitMQ settings](#rabbitmq-settings)
+11. [Switching from Evolution Go](#switching-from-evolution-go)
 
 ---
 
@@ -30,7 +31,7 @@ Files in the `deploy/` folder:
 |---|---|
 | `docker-compose.yml` | The three services below, with health checks, memory limits and rotating logs |
 | `.env.example` | Variables template. Copy it to `.env` and fill it in (`.env` never goes to git) |
-| `rabbitmq.conf` | RabbitMQ memory and disk limits |
+| `rabbitmq.conf` | RabbitMQ limits: memory, disk, channels and connections. See [RabbitMQ settings](#rabbitmq-settings) |
 
 | Service | Image | Port | Note |
 |---|---|---|---|
@@ -334,6 +335,84 @@ docker logs --since 1h inova_conecta_go     # last hour
   reaching the container limit. Keep it about 10% below `CONECTA_MEMORY`.
 - RabbitMQ stops accepting messages when it uses 60% of its limit or has less than 2 GB of
   free disk (`rabbitmq.conf`). In that case, events wait in the service outbox, with no loss.
+
+## RabbitMQ settings
+
+> [!IMPORTANT]
+> The `deploy/rabbitmq.conf` of the Compose already has these values. **If you use your own
+> RabbitMQ, or a Compose without that file (like the Docker Hub example), apply them yourself.**
+> Without them, everything works at first and breaks as the number of connections grows.
+
+### Values
+
+| Setting | Use | RabbitMQ 4.4 default | Why |
+|---|---|---|---|
+| `max_channels_per_connection` | `2048` | `256` | Consumers such as InovaWeb open **one channel per queue** on a single connection, and each connection has about 10 queues. With the default, the consumer stops opening queues at about **25 connections** and stops receiving events. |
+| `max_connections` | `20000` | no limit | A ceiling against a client stuck in a reconnect loop, far above normal use. |
+| `tcp_listen_options.backlog` | `4096` | `128` | Many consumers reconnecting at the same time (after a restart) are not refused. |
+| `vm_memory_high_watermark.relative` | `0.6` | `0.6` | Stops accepting messages at 60% of the memory limit instead of crashing. Events wait in the service outbox, with no loss. |
+| `total_memory_available_override_value` | same as `RABBITMQ_MEMORY` (`1GB`) | the whole machine | **RabbitMQ does not see the container memory limit.** Without this line, the 60% above is calculated over the whole server: Docker kills RabbitMQ at the container limit before the alarm can protect it. |
+| `disk_free_limit.absolute` | `2GB` | `50MB` | Stops accepting messages before the disk fills up. |
+
+Copy them from [`deploy/rabbitmq.conf`](../deploy/rabbitmq.conf).
+
+### Memory limit
+
+- **Always give the RabbitMQ container a memory limit** (`RABBITMQ_MEMORY`), so it cannot starve the database.
+- **Tell RabbitMQ that limit** with `total_memory_available_override_value` in `rabbitmq.conf`, with
+  the same value. RabbitMQ does not read the container limit: in a test with a 4 GB container on a
+  16 GB server, the alarm was set at 10 GB, so it would never fire.
+- `RABBITMQ_MEMORY` defaults to `1g`, enough for dozens of connections. With many connections, or
+  a consumer that may stay offline for hours (messages pile up in the queues), use `4g` and
+  `total_memory_available_override_value = 4GB`.
+- Check: `docker exec inova_conecta_rabbitmq rabbitmqctl -q status | grep -i "high watermark"`
+  must show 60% of your limit (`0.6 gb` for 1 GB, `2.4 gb` for 4 GB).
+
+### One user per consumer
+
+The Compose creates one user (`RABBITMQ_USER`), used by the service itself. **Do not share it.**
+Create one user for each system that consumes the queues and another one for people:
+
+```bash
+for u in my-system me; do
+  P=$(openssl rand -hex 32)
+  docker exec inova_conecta_rabbitmq rabbitmqctl add_user "$u" "$P" >/dev/null
+  docker exec inova_conecta_rabbitmq rabbitmqctl set_permissions -p / "$u" ".*" ".*" ".*" >/dev/null
+  echo "$u: $P"     # keep it in a password vault
+done
+docker exec inova_conecta_rabbitmq rabbitmqctl set_user_tags my-system management
+docker exec inova_conecta_rabbitmq rabbitmqctl set_user_tags me administrator
+```
+
+- Changing the password or the limits of a person's user then never takes down the service or the
+  consumer.
+- A new user **without permission** on the vhost `/` can sign in to the management page, but every
+  connection is refused (`ACCESS_REFUSED`). The `set_permissions` line above avoids that.
+- `management` lets the consumer use the management API (port `15672`) to list queues;
+  `administrator` is only for people.
+- Use `openssl rand -hex 32` for passwords: a `/` breaks the `amqp://` address.
+
+### Check and apply
+
+```bash
+# values in effect (expected: 2048, 20000 and 4096)
+docker exec inova_conecta_rabbitmq rabbitmqctl -q environment | grep -E "channel_max|connection_max|backlog"
+
+# after editing rabbitmq.conf: restart only RabbitMQ (about 20 seconds)
+docker compose restart rabbitmq
+```
+
+During the restart, the service keeps the events in its outbox and sends them when RabbitMQ is
+back. Consumers must reconnect on their own (InovaWeb does).
+
+### Symptoms
+
+| What you see | Cause | Fix |
+|---|---|---|
+| The consumer stops receiving events after more connections are added; the log mentions `channel_max` | channel limit per connection | `max_channels_per_connection = 2048` and restart RabbitMQ |
+| `ACCESS_REFUSED` or "login refused" | wrong password, or user without permission on the vhost `/` | `set_permissions` (above); check the password in the `amqp://` address |
+| Connections in the `blocked` state; events wait in the outbox | memory or disk alarm | raise `RABBITMQ_MEMORY` or free disk space; make sure the consumer is reading |
+| The service does not start, invalid address or port for RabbitMQ | a password with `/` or another symbol | generate it with `openssl rand -hex 32` |
 
 ## Switching from Evolution Go
 

@@ -284,6 +284,7 @@ Restauração e detalhes: [producao.md, Backup](producao.md#backup-e-restauraç�
 |---|---|
 | `defina GLOBAL_API_KEY no .env` ao subir | faltou preencher o campo no `.env` (passo 5) |
 | `port is already allocated` | a porta está em uso: troque `CONECTA_PORT` (ou `RABBITMQ_AMQP_PORT`) no `.env` |
+| seu sistema para de receber eventos depois de entrarem mais conexões | limite de canais do RabbitMQ: veja [Configuração do RabbitMQ](producao.md#configuração-do-rabbitmq) (o Compose já vem com os valores certos) |
 | RabbitMQ fica `starting` por mais de 2 minutos | `docker compose logs rabbitmq`; normalmente é pouca memória na VPS |
 | `/health` responde `503` | o banco não respondeu: `docker compose logs postgres` |
 | painel abre mas não entra | confira a **URL da API** (sem `/painel/`) e a `GLOBAL_API_KEY` |
