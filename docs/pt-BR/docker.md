@@ -281,7 +281,7 @@ mesmo com a versão anterior.
     backups:
   ```
 
-- Nada é obrigatório no `.env`. Se sobrou uma linha `HEARTBEAT_URL`, pode apagar.
+- Nada é obrigatório no `.env`.
 - Os eventos novos `Story` e `ViewOnce` vêm desligados: ligue na seção **Eventos** da conexão se o seu sistema usar.
 
 ## 13. Backup

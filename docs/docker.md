@@ -282,7 +282,7 @@ To roll back, do the same with the previous version.
     backups:
   ```
 
-- Nothing is required in `.env`. A leftover `HEARTBEAT_URL` line can be deleted.
+- Nothing is required in `.env`.
 - The new `Story` and `ViewOnce` events are off: turn them on in the connection's **Events** section if your system uses them.
 
 ## 13. Backup

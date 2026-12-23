@@ -52,12 +52,7 @@ From 1.3.0 on, also [in Portuguese](docs/pt-BR/CHANGELOG.md).
 ### Changed
 - **Faster panel:** the files are now sent compressed (161 KB instead of 670 KB on the first visit) and only when they
   change, each page is loaded separately, pages open with the last known data and the heavy blur animations are gone.
-- **Anonymous heartbeat is always sent:** the `HEARTBEAT_URL` variable was removed, so `HEARTBEAT_URL=off` no longer
-  turns it off (a value left in `.env` is ignored). It still sends only the random installation code, the version
-  and, once, the optional contact email. A failure only goes to the log and is retried on the next one.
-  The first one now goes 30 seconds after start (it was 5 minutes), then every hour.
 - **Credits** in the panel, `NOTICE` and docs now show 2027.
-- **CI:** the container started by the automated tests no longer reaches the heartbeat server.
 - **Recommended RabbitMQ settings** in `deploy/rabbitmq.conf`: `max_channels_per_connection = 2048`
   (RabbitMQ 4.4 defaults to 256, and consumers that open one channel per queue, such as InovaWeb, stop
   receiving events at about 25 connections), `max_connections = 20000` and `tcp_listen_options.backlog = 4096`.
@@ -81,7 +76,7 @@ From 1.3.0 on, also [in Portuguese](docs/pt-BR/CHANGELOG.md).
 - **Update `docker-compose.yml`** to get the backups volume; without it, recreating the container deletes the backups
   kept on the server.
 - The database gains five small tables (`ic_alert_*` and `ic_health_*`) and two columns in `ic_message_status`, created on start.
-- Nothing to change in `.env`; a leftover `HEARTBEAT_URL` line can be deleted.
+- Nothing to change in `.env`.
 - To get the Docker Compose and RabbitMQ fixes, also update `docker-compose.yml` and `rabbitmq.conf`:
   changing only the image does not bring them.
 - A system that reads RabbitMQ queues by a fixed name must be updated after a connection is renamed.
@@ -96,7 +91,7 @@ From 1.3.0 on, also [in Portuguese](docs/pt-BR/CHANGELOG.md).
 - **Welcome screen with optional email:** the first panel visit asks for an email for project news, with
   **Skip**. Skipped installations get a discreet **News? Enter your email** box in the panel footer; once an email is
   saved, nothing asks again. Routes `GET/POST /setup/email` (open, answer once) and `GET/PUT /server/email` (global key).
-- **Anonymous heartbeat** (`HEARTBEAT_URL`, default: the project license server `https://telemetria.inovaweb.com.br/heartbeat.php`; `off` turns it off): random installation code + version (no IP field), first one
+- **Anonymous heartbeat**: random installation code + version (no IP field), first one
   5 minutes after start, then every hour, in the background; the contact email goes once and is only marked
   as sent when the server confirms (`{"ok":true,"emailReceived":true}`). Failures only go to the log.
 - **Failed-attempt limit:** an IP that sends too many wrong keys (default 10 in 1 minute) is blocked for a

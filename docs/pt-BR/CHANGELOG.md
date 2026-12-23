@@ -51,12 +51,7 @@ As versões anteriores estão no [histórico em inglês](../../CHANGELOG.md).
 ### Alterado
 - **Painel mais rápido:** os arquivos vão comprimidos (161 KB em vez de 670 KB na primeira visita) e só quando mudam, cada
   página é carregada separada, as páginas abrem com o último dado conhecido e as animações pesadas de desfoque saíram.
-- **O sinal de vida anônimo é sempre enviado:** a variável `HEARTBEAT_URL` foi removida, e `HEARTBEAT_URL=off` não
-  desliga mais (se sobrar no `.env`, é ignorada). Continua mandando só o código aleatório da instalação, a versão e,
-  uma vez, o e-mail opcional. Falha vai só para o log e ele tenta de novo no próximo.
-  O primeiro sai 30 segundos depois de subir (eram 5 minutos), depois de hora em hora.
 - **Créditos** no painel, no `NOTICE` e nos documentos agora mostram 2027.
-- **Testes automáticos (CI):** o contêiner de teste não alcança mais o servidor do sinal de vida.
 - **Configuração recomendada do RabbitMQ** em `deploy/rabbitmq.conf`: `max_channels_per_connection = 2048` (o padrão
   do RabbitMQ 4.4 é 256, e quem abre um canal por fila, como o InovaWeb, para de receber eventos com cerca de 25
   conexões), `max_connections = 20000` e `tcp_listen_options.backlog = 4096`.
@@ -80,7 +75,7 @@ As versões anteriores estão no [histórico em inglês](../../CHANGELOG.md).
 - **Atualize o `docker-compose.yml`** para receber o volume dos backups; sem ele, recriar o contêiner apaga os backups
   guardados no servidor.
 - O banco ganha cinco tabelas pequenas (`ic_alert_*` e `ic_health_*`) e duas colunas em `ic_message_status`, criadas na subida.
-- Nada muda no `.env`; se houver uma linha `HEARTBEAT_URL`, pode apagar.
+- Nada muda no `.env`.
 - Para receber as correções do Docker Compose e do RabbitMQ, atualize também o `docker-compose.yml` e o
   `rabbitmq.conf`: trocar só a imagem não traz essas correções.
 - Um sistema que lê filas do RabbitMQ por nome fixo precisa ser ajustado depois de renomear uma conexão.
