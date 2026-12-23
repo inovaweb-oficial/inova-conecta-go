@@ -2,7 +2,7 @@
 
 **[English](../api.md)** · **Português (Brasil)**
 
-> Versão **1.1.0** · licença **GPL-3.0-only** com termos adicionais (veja `LICENSE`, `NOTICE` e `THIRD_PARTY_LICENSES.md`).
+> Versão **1.3.0** · licença **GPL-3.0-only** com termos adicionais (veja `LICENSE`, `NOTICE` e `THIRD_PARTY_LICENSES.md`).
 > O mesmo conteúdo aparece no painel: aba **Referência** (rotas e eventos) e **Explorar API** (testar as rotas).
 
 O Inova Conecta Go é um serviço em Go que mantém conexões de contas do WhatsApp
@@ -11,10 +11,12 @@ O Inova Conecta Go é um serviço em Go que mantém conexões de contas do Whats
 - criar, conectar (QR code ou código de pareamento), desligar e apagar conexões;
 - enviar mensagens (texto, mídia, figurinha, localização, contato, enquete, link,
   botões e carrossel);
+- postar stories e ler o catálogo do WhatsApp Business;
 - agir sobre mensagens (reagir, editar, apagar, marcar como lida, "digitando...");
 - consultar números, fotos de perfil e contatos;
 - receber os eventos (mensagens recebidas, recibos, status da conexão, QR code...)
-  por **RabbitMQ** e/ou **webhook**.
+  por **RabbitMQ** e/ou **webhook**;
+- acompanhar a saúde de cada número, receber alertas e fazer backups.
 
 Existem **duas APIs** no mesmo servidor:
 
@@ -72,14 +74,14 @@ docker compose up -d --build
 Só o serviço, apontando para um banco e um RabbitMQ que já existem:
 
 ```bash
-docker build --build-arg VERSION=1.1.0 -t inova-conecta-go:1.1.0 .
+docker build --build-arg VERSION=1.3.0 -t inova-conecta-go:1.3.0 .
 
 docker run -d --name inova-conecta-go -p 8095:8095 \
   -e DATABASE_URL="postgres://usuario:senha@db:5432/conecta?sslmode=disable" \
   -e GLOBAL_API_KEY="<chave-global-longa-e-aleatória>" \
   -e TOKEN_ENCRYPTION_KEY="<outra-chave-longa-e-aleatória>" \
   -e AMQP_URL="amqp://usuario:senha@rabbit:5672/" \
-  inova-conecta-go:1.1.0
+  inova-conecta-go:1.3.0
 ```
 
 As tabelas são criadas sozinhas na primeira subida.
@@ -95,7 +97,7 @@ go run ./cmd/inova-conecta-go
 
 ```bash
 curl http://localhost:8095/health
-# {"database":"ok","status":"ok","version":"1.1.0"}   (503 se o banco não responder)
+# {"database":"ok","status":"ok","version":"1.3.0"}   (503 se o banco não responder)
 ```
 
 ---
@@ -123,6 +125,7 @@ Tudo por variáveis de ambiente (ou arquivo `.env` na pasta onde o serviço roda
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 | `LOG_FORMAT` | `text` | `text` (leitura humana) ou `json` (uma linha JSON por registro, para coletores de log como o Loki). |
 | `LIB_LOG_LEVEL` | `warn` | Nível de log da biblioteca de conexão (muito verbosa em `debug`). |
+| `BACKUP_DIR` | `backups` (`/backups` na imagem) | Pasta dos [backups](#backups). No Docker, monte um volume nela (o Compose do projeto já monta). |
 | `PANEL_ENABLED` | `true` | Painel web em `/painel/`. `false` desliga. |
 | `MCP_ENABLED` | `false` | Valor **inicial** do servidor [MCP](#12-mcp-ia-operando-o-servidor) em `/mcp`. Depois quem manda é o painel (aba Servidor), gravado no banco. |
 | `MCP_READONLY` | `false` | Valor inicial do modo só leitura do MCP (ver, diagnosticar, logs). Também muda pelo painel. |
@@ -131,7 +134,6 @@ Tudo por variáveis de ambiente (ou arquivo `.env` na pasta onde o serviço roda
 | `TRUSTED_PROXIES` | vazio | Proxies reversos na frente do serviço (HAProxy, Nginx, Caddy), em IP ou CIDR, separados por vírgula. Só para conexões vindas deles o IP real do cliente é lido de `X-Forwarded-For` / `X-Real-IP`, para o [limite de tentativas](#limite-de-tentativas) bloquear o IP certo. Vazio = o IP da conexão. |
 | `OUTBOUND_PROTECTION` | `false` | Estado **inicial** da [proteção de endereços internos](#proteção-de-endereços-internos-ssrf) (SSRF). Desligada por padrão; ligue no painel (aba **Segurança**), recomendado em produção. Depois de salvo no painel, vale o do banco. |
 | `OUTBOUND_ALLOW_NETWORKS` | vazio | Redes internas que o serviço pode chamar quando a proteção está ligada, em CIDR ou IP, separadas por vírgula (ex.: `10.0.0.12` ou `172.18.0.0/16`). Só o valor inicial: depois se troca pelo painel (aba **Segurança**). Veja [Proteção de endereços internos](#proteção-de-endereços-internos-ssrf). |
-| `HEARTBEAT_URL` | `https://telemetria.inovaweb.com.br/heartbeat.php` | Endereço que recebe o [sinal de vida](#tela-de-boas-vindas-e-mail-de-contato-e-sinal-de-vida) anônimo (código da instalação, versão e o e-mail de contato opcional). Padrão: o servidor de licenças do projeto. `off` (ou `false`, `0`, `none`) = nada é enviado. |
 
 ---
 
@@ -264,19 +266,21 @@ Respostas em JSON. Erros: `{"error": "mensagem"}` (veja [Erros](#9-erros)).
 | `rejectCall` | bool | Recusa chamadas de voz/vídeo automaticamente. |
 | `readMessages` | bool | Marca como lidas as mensagens recebidas. |
 | `ignoreGroups` | bool | Não publica eventos de grupos. |
-| `ignoreStatus` | bool | Não publica eventos de status (stories). |
+| `ignoreStatus` | bool | Não publica eventos de status (stories). As visualizações dos stories postados pela própria conexão (`Receipt` com `state: "Read"`) e o evento `Story` continuam saindo. |
 | `msgRejectCall` | texto | Mensagem enviada a quem ligou quando `rejectCall` recusa a chamada. |
 
 ### Rotas
 
 | Método e caminho | Chave | Descrição |
 |---|---|---|
-| `GET /health` | nenhuma | Saúde, versão e banco: `200` com `{"status":"ok","database":"ok","version":"1.1.0","panel":"index-AbC123.js"}`; `503` se o banco não responder em 2 s (usado pelo healthcheck do Docker). `panel` é o arquivo principal do painel embutido: o painel aberto compara com o seu e se atualiza quando muda. |
+| `GET /health` | nenhuma | Saúde, versão e banco: `200` com `{"status":"ok","database":"ok","version":"1.3.0","panel":"index-AbC123.js"}`; `503` se o banco não responder em 2 s (usado pelo healthcheck do Docker). `panel` é o arquivo principal do painel embutido: o painel aberto compara com o seu e se atualiza quando muda. |
 | `GET /metrics` | global ou `METRICS_KEY` | Números do servidor no formato do Prometheus. Ver [docs/producao.md](producao.md#métricas). |
 | `POST /instances` | global | Cria uma conexão. |
 | `GET /instances` | global | Lista as conexões. |
 | `GET /instances/{id}` | global ou da conexão | Dados de uma conexão. |
 | `DELETE /instances/{id}` | global | Apaga a conexão: sai do aparelho, apaga as chaves, os eventos dela parados na fila de saída e as **filas dela no RabbitMQ** (com o que estiver nelas). Se o RabbitMQ estiver fora, as filas são apagadas depois, sozinhas (de hora em hora). |
+| `PUT /instances/{id}/name` | global ou da conexão | Renomeia a conexão: `{"name": "comercial"}` (1 a 64 letras, números, ponto, hífen ou sublinhado). Ela continua no ar, com a mesma ID, chave e sessão. O webhook recebe `InstanceUpdated` com `changed: ["name"]`. Veja os [nomes das filas](eventos.md) se o seu sistema lê o RabbitMQ. |
+| `GET /instances/{id}/catalog?limit=&after=` | global ou da conexão | Lê o catálogo da conta conectada (WhatsApp Business), só leitura. Até 50 produtos por página: `{"products": [{"id", "retailerId", "name", "description", "price", "currency", "url", "hidden", "status", "images": [{"url", "thumbnail"}]}], "next"}`. `price` vem na moeda (`89.9`), `0` = sem preço. Para a próxima página, mande `next` em `after`; sem `next` = acabou. Os endereços das fotos são **temporários**: baixe na hora. `409` = não conectada, `422` = o WhatsApp não liberou o catálogo, `504` = sem resposta a tempo |
 | `PUT /instances/{id}/settings` | global ou da conexão | Troca empresa, webhook, eventos, RabbitMQ e opções. Vale na hora. O corpo substitui todas as configurações. |
 | `PUT /instances/{id}/proxy` | global ou da conexão | Grava, troca ou remove o proxy. Vale a partir da próxima conexão. |
 | `GET /instances/{id}/token` | global ou da conexão | Mostra a chave da conexão. |
@@ -368,6 +372,19 @@ diagnóstico mostra os **40** mais recentes da conexão. Ou seja, a tela não cr
 | `GET /server/mcp-key` | global | Se há [chave do MCP](#autenticação), desde quando e os 4 últimos caracteres (nunca a chave). |
 | `POST /server/mcp-key` | global | Gera ou troca a chave do MCP e a devolve **uma vez** (201); a anterior para de valer na hora. Sem reiniciar e sem afetar a API. |
 | `DELETE /server/mcp-key` | global | Revoga a chave do MCP (use se vazou). O MCP continua aceitando chaves de conexão. |
+| `GET /server/alerts` | global | [Alertas](#alertas): configuração, último envio de cada canal e quantos esperam. Os segredos nunca voltam. |
+| `PUT /server/alerts` | global | Salva os alertas (Telegram, e-mail, webhook, espera, conexões que não avisam). |
+| `POST /server/alerts/test` | global | Manda um teste pelo `channel` com o que veio no corpo, sem salvar. |
+| `POST /server/alerts/telegram/chats` | global | Quem falou com o bot nas últimas 24 h, para achar o `chatId`. |
+| `GET /server/backups` | global | [Backups](#backups): lista, configuração e último resultado. `?s3=1` consulta também o S3. |
+| `POST /server/backups` | global | Faz um backup agora (201). `{"move": true}` para as conexões antes (mudança de servidor). |
+| `PUT /server/backups/settings` | global | Horário, quantos guardar e S3. Testa o S3 antes de salvar. |
+| `GET /server/backups/{name}` | global | Baixa o arquivo `.icb`. |
+| `DELETE /server/backups/{name}` | global | Apaga do servidor e do S3 (204). |
+| `POST /server/backups/restore` | global | Envia um backup (arquivo no corpo, ou JSON com o `name` de um guardado) e confere. Nada muda ainda. |
+| `POST /server/backups/restore/confirm` | global | Restaura: cópia de segurança, reinício e troca (202). |
+| `DELETE /server/backups/restore` | global | Desiste de uma restauração não confirmada. |
+| `POST /server/connections/resume` | global | Reabre as conexões paradas para a mudança de servidor. |
 | `GET /server/email` | global | [E-mail de contato e sinal de vida](#tela-de-boas-vindas-e-mail-de-contato-e-sinal-de-vida): situação (`pending`, `skipped`, `saved`), e-mail, se o servidor confirmou, código da instalação e o último sinal. |
 | `PUT /server/email` | global | Salva o e-mail de contato (`{"email": "..."}`), substituindo o "pulou". `409` se já há e-mail salvo. |
 | `GET /setup/email` | nenhuma | Situação da tela de boas-vindas (`{"state": "pending"}`); nunca o e-mail. |
@@ -379,6 +396,7 @@ diagnóstico mostra os **40** mais recentes da conexão. Ou seja, a tela não cr
 | `GET /instances/{id}/logs` | global ou da conexão | Os mesmos filtros de `/logs`, só desta conexão. |
 | `GET /instances/{id}/history` | global ou da conexão | Mudanças de status dos **últimos 7 dias** (conectou, caiu, QR, QR expirou, saiu do aparelho…), da mais recente para a mais antiga. `limit` até 500. |
 | `GET /instances/{id}/diagnostics` | global ou da conexão | **Checklist da conexão** (veja abaixo). |
+| `GET /instances/{id}/health` | global ou da conexão | **Saúde do número** (veja [abaixo](#saúde-do-número)). |
 | `DELETE /instances/{id}/diagnostics` | global ou da conexão | **Limpa o diagnóstico:** apaga o histórico de status da conexão e os logs dela em memória (`{"history": 12, "logs": 38}` = quantos apagou). Não mexe na conexão. |
 | `POST /instances/{id}/reconnect` | global ou da conexão | Derruba e abre de novo a conexão. |
 | `POST /instances/{id}/webhook/test` | global ou da conexão | Manda um evento `WebhookTest` (mesmo envelope dos eventos reais) direto ao webhook e devolve `{ok, status, ms, error, response}`. |
@@ -392,7 +410,7 @@ fazer), `history` (últimas mudanças), `pending` (eventos parados) e `recentLog
 | Sessão pareada | se há sessão salva (número) |
 | Conectada agora | se está no ar; senão, por quê (QR, reconectando, saiu do aparelho, QR expirou, bloqueio, aberta em outro lugar, parada) |
 | Volta sozinha ao reiniciar | se reconecta na subida do serviço |
-| Quedas nas últimas 24 h | quantas vezes caiu e foi reconectando (0 ok, até 3 atenção, mais = instável) |
+| Quedas nas últimas 24 h | quantas vezes caiu e foi reconectando, e há quanto tempo foi a última. Só as quedas da **última hora** geram alerta (até 3 = atenção, mais = instável); as antigas são só informação. Reinício do serviço não conta |
 | Destino dos eventos | avisa se não há webhook nem RabbitMQ |
 | Webhook responde | um `HEAD` no endereço (sem mandar evento); para um envio de verdade use `webhook/test` |
 | RabbitMQ | ligado na conexão, mas sem `AMQP_URL`; conectado; ou falhando com eventos esperando |
@@ -553,6 +571,7 @@ Resposta de todo envio:
 | `POST /send/link` | Texto com prévia de link. |
 | `POST /send/button` | Botões (resposta, link, copiar, ligar, Pix). |
 | `POST /send/carousel` | Carrossel de cards com foto/vídeo e botões. |
+| `POST /send/story` | Story (Status do WhatsApp): texto, foto, vídeo ou áudio. |
 | `POST /send/list` | **Não suportada** (responde `501`; veja [limites](#10-limites-e-comportamentos)). |
 
 #### `POST /send/text`
@@ -689,6 +708,38 @@ O título vai em negrito antes da descrição.
 De 1 a 10 cards. Botões do card: `REPLY` (`id` = resposta), `URL` (`id` = endereço),
 `CALL` (`id` = telefone), `COPY` (`copyCode`). Pix não é aceito no carrossel.
 
+#### `POST /send/story`
+
+Posta no **Status** (stories) da conta. Não tem `number`: um pedido por story.
+
+```json
+{ "type": "text", "text": "Novidades hoje!", "backgroundColor": "#6D28D9", "textColor": "#FFFFFF", "font": "bold" }
+{ "type": "image", "url": "https://exemplo.com/foto.jpg", "caption": "Só esta semana" }
+```
+
+| Campo | Uso |
+|---|---|
+| `type` | `text`, `image`, `video` (mp4) ou `audio` (sempre como voz). |
+| `text` | Story de texto, até 700 letras. |
+| `url` | Arquivo: endereço http(s), data URI ou base64. No multipart, vai no campo `file`. |
+| `caption` | Legenda da foto ou do vídeo. |
+| `backgroundColor` | `#RRGGBB`, para texto e áudio. Padrão `#075E54`. |
+| `textColor` | `#RRGGBB`, para texto. Padrão branco. |
+| `font` | Para texto: `system` (padrão), `bold`, `script`, `breeze`, `calistoga`, `exo` ou `typewriter`. |
+
+- A resposta é a de qualquer envio, mais `recipients`: para quantos contatos o story foi endereçado. São os contatos
+  **salvos na agenda do celular**, conforme a privacidade do Status escolhida nele. Não é o número de visualizações, e
+  menos gente pode receber: em geral, só quem também tem o seu número salvo.
+- **Apagar:** `POST /message/delete` com `{"chat": "status@broadcast", "messageId": "<data.Info.ID>"}`.
+- Os recibos chegam no evento `Receipt` com `Chat` = `status@broadcast`, quem viu em `identity.sender` e os IDs dos
+  stories em `MessageIDs`: `state` é `Read` na visualização e `Delivered` na entrega. Com `ignoreStatus` ligado, só as
+  visualizações saem. Quem desliga a confirmação de leitura não aparece.
+- **Stories postados pelo celular:** assine `STORY` para receber o evento `Story`, com o mesmo `data` de `Message` e
+  `Chat` = `status@broadcast`. Apagar um pelo celular também manda `Story`, com `protocolMessage` do tipo `REVOKE` e o ID do
+  story apagado em `key.ID`. Funciona com `ignoreStatus` ligado, nunca traz os stories dos contatos e não repete o que foi
+  postado por `/send/story`. Stories de antes da conexão não são importados.
+- O story some em 24 horas. Prefira vídeos curtos e evite postar muitos seguidos.
+
 #### Respostas do cliente aos botões
 
 Quando o cliente toca num botão, chega um evento `Message`:
@@ -704,12 +755,12 @@ Quando o cliente toca num botão, chega um evento `Message`:
 |---|---|---|
 | `POST /message/react` | `number`, `id` (mensagem), `reaction` (emoji; vazio remove), `fromMe`, `participant` (grupo) | igual a um envio |
 | `POST /message/edit` | `chat`, `messageId`, `message` (texto novo) | `{"messageId", "timestamp"}` |
-
-A edição sai como `ExtendedTextMessage`, o mesmo tipo do `/send/text` (com outro tipo o WhatsApp ignora a edição sem avisar). Em conversas com **mensagens temporárias**, todo envio sai com o tempo da conversa (aprendido das mensagens recebidas; em grupo, o do grupo).
 | `POST /message/delete` | `chat`, `messageId` | `{"messageId", "timestamp"}` (apaga para todos) |
 | `POST /message/markread` | `number` (conversa), `id` (lista de IDs) | `{"timestamp"}` |
 | `POST /message/presence` | `number`, `state` (`composing`, `recording`, `paused`), `isAudio` | `{"timestamp"}` |
 | `POST /message/status` | `id` | `{"result": {"message_id", "status", "timestamp", "source"}}` |
+
+A edição sai como `ExtendedTextMessage`, o mesmo tipo do `/send/text` (com outro tipo o WhatsApp ignora a edição sem avisar). Em conversas com **mensagens temporárias**, todo envio sai com o tempo da conversa (aprendido das mensagens recebidas; em grupo, o do grupo).
 
 `/message/status` só conhece mensagens enviadas pela API (guardadas 30 dias):
 `status` vai de `Sent` a `Delivered` e `Read` conforme os recibos chegam.
@@ -799,7 +850,7 @@ O campo `events`/`subscribe` da conexão escolhe o que é publicado:
 |---|---|
 | `MESSAGE` | `Message` (recebidas e enviadas pelo celular), `ButtonClick` |
 | `SEND_MESSAGE` | `SendMessage` (enviadas pela API) |
-| `READ_RECEIPT` | `Receipt` (entregue, lida, reproduzida) |
+| `READ_RECEIPT` | `Receipt` (entregue, lida) |
 | `CONNECTION` | `Connected`, `Disconnected`, `LoggedOut`, `ConnectFailure`, `TemporaryBan`, `PairSuccess`, `OfflineSyncCompleted`, `KeepAliveTimeout`, `KeepAliveRestored` |
 | `QRCODE` | `QRCode`, `QRTimeout`, `QRSuccess` |
 | `PICTURE` | `Picture` (troca de foto de perfil/grupo) |
@@ -811,6 +862,8 @@ O campo `events`/`subscribe` da conexão escolhe o que é publicado:
 | `LABEL` | `LabelEdit`, `LabelAssociationChat`, `LabelAssociationMessage` |
 | `NEWSLETTER` | `NewsletterJoin`, `NewsletterLeave` |
 | `BUTTON_CLICK` | `ButtonClick` |
+| `STORY` | `Story` (story postado ou apagado pelo celular) |
+| `VIEW_ONCE` | `ViewOnce` (aviso de mensagem de visualização única, sem o conteúdo) |
 | `ALL` | todos |
 
 ### `Message` (mensagem recebida)
@@ -835,10 +888,18 @@ conteúdo, no formato do protocolo do WhatsApp: `conversation`, `extendedTextMes
 - Edição chega como `protocolMessage` do tipo `MESSAGE_EDIT` com o conteúdo novo em
   `editedMessage`; exclusão como `protocolMessage` do tipo `REVOKE`.
 
+### `ViewOnce` (visualização única)
+
+O WhatsApp não entrega o conteúdo das mensagens de visualização única aos aparelhos conectados, só um aviso de que chegou
+uma. Assine `VIEW_ONCE` para receber esse aviso no evento `ViewOnce`: `data` traz `Info` (ID, conversa, remetente, data),
+`identity` e, em grupo, `groupData`, no mesmo formato de `Message`. Não há o campo `Message`, nem como saber se era foto,
+vídeo ou áudio: ela só abre no celular. Uma enviada pelo próprio celular da conta pode chegar com `IsFromMe: true`. Se o
+conteúdo vier, ele chega como `Message` comum, e não como `ViewOnce`.
+
 ### `Receipt` (recibo)
 
-`data` traz `MessageIDs`, `Chat`, `Sender`, `Timestamp` e `Type`: vazio = entregue,
-`read` = lida, `played` = áudio/vídeo reproduzido.
+`data` traz `MessageIDs`, `Chat`, `Sender`, `Timestamp` e `Type`. O envelope já traz o `state` pronto: `Delivered`
+(entregue), `Read` (lida) ou `ReadSelf` (lida em outro aparelho da mesma conta). Outros recibos, como "áudio ouvido", não são publicados.
 
 ### `QRCode`
 
@@ -893,7 +954,7 @@ mudança **de fato** (sem mudança, nada sai):
 
 | Rota | `source` |
 |---|---|
-| `PUT /instances/{id}/settings`, `PUT /instances/{id}/proxy`, `POST /instances/{id}/token` (painel, MCP, chave global) | `inova` |
+| `PUT /instances/{id}/name`, `PUT /instances/{id}/settings`, `PUT /instances/{id}/proxy`, `POST /instances/{id}/token` (painel, MCP, chave global) | `inova` |
 | `POST /instance/connect`, `PUT /instance/{id}/advanced-settings` (formato Evolution Go) | `evolution` |
 
 ```json
@@ -920,6 +981,122 @@ mudança **de fato** (sem mudança, nada sai):
   quem recebe conhece) e traz a nova em `data.token`.
 - Webhook trocado: o aviso vai para o **novo**; webhook apagado: vai para o **antigo** (avisa que
   deixou de receber).
+
+### Saúde do número
+
+Uma estimativa de quanto o comportamento do número parece arriscado, feita a cada 5 minutos e comparada com o normal **daquele número**.
+Só mostra e avisa: nunca segura nem muda uma mensagem. `GET /instances/{id}/health` devolve `level` (`learning`, `green`,
+`yellow` ou `red`), os motivos com o que fazer (`signals`), as contagens (`numbers`) e os últimos 30 dias (`days`).
+`GET /instances` traz a mesma cor no campo `health`.
+
+```json
+{
+  "level": "yellow", "since": "2026-12-22T10:00:00-03:00", "checkedAt": "2026-12-22T10:05:00-03:00", "newConnection": false,
+  "signals": [{ "id": "undelivered", "level": "yellow", "value": 0.38, "normal": 0.09, "text": "...", "hint": "..." }],
+  "numbers": { "sent": 100, "undelivered": 38, "normalUndelivered": 0.09, "newContacts": 12, "normalNewContacts": 10,
+    "called": 60, "replied": 21, "sameText": 4, "perMinute": 2 },
+  "days": [{ "day": "2026-12-22", "sent": 100, "undelivered": 38, "newContacts": 12, "replied": 5 }]
+}
+```
+
+`text` e `hint` vêm no idioma do `Accept-Language`. Enquanto aprende, `learningUntil` diz até quando. `level` vem vazio quando a
+conexão ainda não tem número.
+
+| Sinal | Amarelo | Vermelho |
+|---|---|---|
+| `undelivered`: sem entrega em 6 h (mínimo de 30 mensagens) | mais de 25% e o dobro do normal | mais de 50% e o dobro do normal |
+| `new_contacts`: contatos novos chamados em 24 h | 30 e 3x o normal | 100 e 5x o normal |
+| `replies`: contatos novos que respondem em 48 h (mínimo de 30) | menos de 10% | – |
+| `same_text`: pessoas que receberam o mesmo conteúdo em 1 h | 50 | 200 |
+| `speed`: pessoas por minuto, 5 minutos seguidos | 20 | – |
+| `banned`: bloqueio temporário | – | por 3 dias |
+
+- Três amarelos viram vermelho. São limites nossos, para começar: o WhatsApp não divulga os dele.
+- Nos primeiros **7 dias** o nível é `learning` e só `banned` e `same_text` contam. Conexão com menos de **14 dias** usa metade dos limites de quantidade.
+- `same_text` e `speed` ignoram quem escreveu nas últimas 24 horas: saudação e atendimento não contam. Ficam valendo por 24 horas.
+- A cor piora na hora e só melhora depois de 1 hora. Fora do ar, ela é mantida por até 24 horas.
+- Conta o que sai pela API para pessoas. Grupos, stories, edições, reações e o que é digitado no celular ficam de fora.
+- Quem está na agenda do celular não é contato novo. Parear outro número começa do zero.
+- Fica guardado: contagens por dia (90 dias) e um código embaralhado de cada contato (180 dias sem conversa). Nunca o texto.
+- É uma estimativa: ninguém informa quem bloqueou ou denunciou o número, e verde não garante que não haverá bloqueio.
+
+### Alertas
+
+Aviso por **Telegram**, **e-mail** (SMTP) e/ou **webhook**, configurado no painel (aba Alertas) ou pela API:
+
+| Quando | Aviso |
+|---|---|
+| Uma conexão está fora do ar e não volta | depois de `waitMinutes` (padrão 5) |
+| Saiu do aparelho, bloqueio temporário, mesma sessão aberta em outro lugar | na hora |
+| Voltou depois de um aviso | na hora, com o tempo que ficou fora (`recovered`) |
+| Um backup falhou ou não chegou ao S3 | na hora (`backups`) |
+| A [saúde](#saúde-do-número) de um número ficou amarela ou vermelha, ou voltou ao normal | na próxima conta, a cada 5 minutos (`health`) |
+
+- Desconectar pelo painel ou pela API, esperar o QR, reiniciar o serviço por menos tempo que a espera e a mudança de servidor não avisam.
+- Várias quedas juntas viram uma mensagem só. O mesmo problema é avisado uma vez.
+- Aviso que não conseguiu sair (ex.: a internet do próprio servidor caiu) espera no banco e é tentado de novo por 24 horas.
+- Todas as conexões avisam, inclusive as novas; `muted` lista as exceções.
+- Se o servidor inteiro cair, ele não consegue avisar: use um monitor externo em `GET /health`.
+- O token do bot e a senha do e-mail ficam criptografados no banco e nunca voltam.
+
+Corpo do `PUT /server/alerts` (mande sempre a configuração inteira):
+
+```json
+{
+  "serverName": "VPS 1", "waitMinutes": 5, "recovered": true, "backups": true, "health": true,
+  "lang": "pt-BR", "muted": [],
+  "telegram": { "enabled": true, "chatId": "-1001234567890" }, "telegramToken": "<token-do-bot>",
+  "webhook": { "enabled": false, "url": "" },
+  "email": { "enabled": false, "host": "smtp.example.com", "port": 465, "security": "tls",
+    "user": "alerts@example.com", "from": "alerts@example.com", "to": ["team@example.com"] }, "emailPassword": ""
+}
+```
+
+`waitMinutes` vai de 1 a 1440, `lang` (`pt-BR` ou `en`) é o idioma das mensagens, `muted` recebe IDs de conexões e `security` é
+`tls`, `starttls` ou `none`. `telegramToken` e `emailPassword` vazios mantêm os salvos; o `GET` só diz se existem
+(`hasToken`, `hasPassword`). O `POST /server/alerts/test` recebe o mesmo corpo mais `"channel": "telegram"`, `"email"` ou `"webhook"`.
+
+O webhook recebe um POST em JSON. `text` e `content` levam a mensagem pronta, então o endereço de um webhook do Slack ou do Discord funciona direto:
+
+```json
+{
+  "event": "alert", "type": "connections", "server": "VPS 1", "at": "2026-12-22T10:05:00-03:00",
+  "subject": "[VPS 1] Conexão com problema: comercial", "text": "...", "content": "...",
+  "items": [{ "kind": "down", "instanceId": "9ce35207-...", "instanceName": "comercial", "tenant": "Minha Empresa",
+    "number": "5511999998888", "reason": "", "since": "2026-12-22T10:00:00-03:00", "offlineSeconds": 300 }]
+}
+```
+
+`type`: `connections`, `health`, `backup` ou `test`. `kind`: `down`, `logged_out`, `banned`, `replaced`, `recovered`, `backup_error`, `health_yellow`, `health_red` ou `health_green`.
+
+### Backups
+
+Cópia do banco inteiro (conexões, chaves das sessões, configurações), feita sem parar as conexões. O arquivo `.icb` é comprimido e
+**criptografado com a `TOKEN_ENCRYPTION_KEY`**: sem essa chave, ninguém abre. Como usar, restaurar e trocar de servidor sem ler os QR
+de novo: [guia de produção](producao.md#backup-e-restauração).
+
+- Automático todo dia às 03:00 (fuso em `TZ`), guardando 7 diários e 4 semanais. Os manuais ficam até alguém apagar.
+- Guardado em `BACKUP_DIR` e, se quiser, em qualquer armazenamento compatível com S3.
+- Para restaurar, use a mesma versão do Inova Conecta Go que fez o backup.
+- **Nunca abra as mesmas conexões em dois servidores.** Por isso a cópia feita com `move: true` para as conexões no antigo.
+
+Corpo do `PUT /server/backups/settings` (`daily` de 1 a 60, `weekly` de 0 a 52; `s3SecretKey` vazio mantém o salvo):
+
+```json
+{ "enabled": true, "time": "03:00", "daily": 7, "weekly": 4,
+  "s3": { "enabled": true, "endpoint": "https://s3.example.com", "region": "", "bucket": "backups", "folder": "conecta", "accessKey": "<access-key>" },
+  "s3SecretKey": "<secret-key>" }
+```
+
+Restaurar são duas chamadas: `POST /server/backups/restore` confere o arquivo e mostra o que tem nele, e
+`POST /server/backups/restore/confirm` restaura. Para um backup de outro servidor, mande a `TOKEN_ENCRYPTION_KEY` dele no
+cabeçalho `X-Backup-Key` da primeira (`422` = chave faltando ou errada, `409` = feito por outra versão).
+
+```bash
+curl -X POST http://localhost:8095/server/backups/restore -H "apikey: $GLOBAL_API_KEY" \
+  -H "Content-Type: application/octet-stream" --data-binary @auto-20261222-030000.icb
+curl -X POST http://localhost:8095/server/backups/restore/confirm -H "apikey: $GLOBAL_API_KEY"
+```
 
 ### Limite de tentativas
 
@@ -1054,7 +1231,7 @@ API compatível (`/send/*`, reação, apagar, editar) devolvem o texto real do e
 ## 11. Painel web
 
 Abra `http://<servidor>:8095/painel/` (a raiz `/` leva para lá). Navegação por abas no
-topo (**Início**, **Conexões**, **Logs**, **Servidor**, **Explorar API**, **Referência**) e um **menu da conta**
+topo (**Início**, **Conexões**, **Servidor**, **Segurança**, **Alertas**, **Backup**, **Logs**, **Explorar API**, **Referência**) e um **menu da conta**
 (servidor, aparência clara/escura/sistema, idioma e sair).
 
 **Idioma:** o painel está em **português do Brasil** e em **inglês**. A escolha fica na tela de
@@ -1077,10 +1254,10 @@ tela **Boas-vindas!** com um campo de e-mail opcional ("Usamos só para te manda
 - As rotas abertas (`/setup/email`) só dizem a situação, nunca o e-mail, e só aceitam resposta **uma vez**.
   Depois disso, só a chave global muda (`PUT /server/email`, e só enquanto não há e-mail salvo).
 
-**Sinal de vida.** O serviço manda um sinal anônimo em segundo plano para o `HEARTBEAT_URL` (padrão: o servidor de
-licenças do projeto, `https://telemetria.inovaweb.com.br/heartbeat.php`):
-o primeiro **5 minutos** depois de subir, depois **de hora em hora**. Nunca trava nada; falha vai só para o
-log (`falha no sinal de vida`) e tenta de novo no próximo. `HEARTBEAT_URL=off` = nada é enviado.
+**Sinal de vida.** O serviço manda um sinal anônimo em segundo plano para o servidor de
+licenças do projeto (`https://telemetria.inovaweb.com.br/heartbeat.php`):
+o primeiro **30 segundos** depois de subir, depois **de hora em hora**. Nunca trava nada; falha vai só para o
+log (`falha no sinal de vida`) e tenta de novo no próximo. É sempre enviado: não há configuração para desligar.
 
 O que vai no sinal:
 
@@ -1093,11 +1270,11 @@ O que vai no sinal:
 
 Nada mais é enviado: nenhum campo de IP, nome de conexão, número, mensagem ou chave.
 
-**Formato do servidor (para quem monta o receptor).** `POST` para o `HEARTBEAT_URL` com
+**Formato do servidor (para quem monta o receptor).** `POST` para o endereço acima com
 `Content-Type: application/json` e `User-Agent: inova-conecta-go/<versão>`:
 
 ```json
-{"installId":"c75ed2cf-5937-407e-9797-fbeede83c954","version":"1.1.0","email":"voce@empresa.com","sentAt":"2026-12-18T02:40:35Z"}
+{"installId":"c75ed2cf-5937-407e-9797-fbeede83c954","version":"1.3.0","email":"voce@empresa.com","sentAt":"2026-12-18T02:40:35Z"}
 ```
 
 Resposta esperada: **HTTP 200** com o JSON
@@ -1246,40 +1423,55 @@ uma conexão, o campo pode ficar vazio.
 
 | Ferramenta | Tipo | O que faz |
 |---|---|---|
-| `status_servidor` | leitura | Versão, tempo no ar, conexões por status, RabbitMQ, eventos parados (só chave global). |
+| `status_servidor` | leitura | Versão, tempo no ar, conexões por status, RabbitMQ, eventos parados (só chave do MCP). |
 | `listar_conexoes` | leitura | Conexões com status, número, perfil e configurações. |
 | `ver_conexao` | leitura | Dados de uma conexão. |
 | `diagnosticar_conexao` | leitura | O [checklist](#diagnóstico-e-operação) com o que fazer, histórico e logs recentes. **Comece por aqui.** |
 | `limpar_diagnostico` | alteração | Apaga o histórico de status e os logs da conexão em memória (não mexe na conexão). |
 | `ver_historico` | leitura | Mudanças de status dos últimos 7 dias. |
 | `ver_logs` | leitura | Logs filtrados por conexão, nível, texto e período. |
-| `ver_fila_saida` | leitura | Eventos parados por destino, com o último erro (só chave global). |
+| `ver_fila_saida` | leitura | Eventos parados por destino, com o último erro (só chave do MCP). |
 | `ver_qr` | leitura | Texto do QR atual e "x de 4" (para ler, abra o painel). |
 | `conferir_numeros` | leitura | Confere se números têm conta (número certo com/sem 9º dígito e LID). |
-| `ver_recursos` | leitura | CPU, memória e disco: do serviço, do contêiner (limites do Docker) e da máquina (só chave global). |
-| `ver_filas_rabbitmq` | leitura | Filas do RabbitMQ: mensagens (total, prontas, sem confirmação), consumidores, estado e o limite por fila (só chave global). |
-| `ver_configuracoes_servidor` | leitura | MCP ligado/só leitura e limite das filas (só chave global). |
-| `ver_auditoria_mcp` | leitura | Tudo o que a IA fez pelo MCP, com filtro (só chave global). |
-| `criar_conexao` | alteração | Cria uma conexão (só chave global; a chave dela não é mostrada). |
+| `ver_recursos` | leitura | CPU, memória e disco: do serviço, do contêiner (limites do Docker) e da máquina (só chave do MCP). |
+| `ver_filas_rabbitmq` | leitura | Filas do RabbitMQ: mensagens (total, prontas, sem confirmação), consumidores, estado e o limite por fila (só chave do MCP). |
+| `ver_configuracoes_servidor` | leitura | MCP ligado/só leitura e limite das filas (só chave do MCP). |
+| `ver_auditoria_mcp` | leitura | Tudo o que a IA fez pelo MCP, com filtro (só chave do MCP). |
+| `ver_saude_numero` | leitura | [Saúde do número](#saúde-do-número): nível, motivos com o que fazer, contagens e os últimos 30 dias. |
+| `ver_catalogo` | leitura | Catálogo do WhatsApp Business da conta conectada, em páginas (`limite`, `apos`). |
+| `ver_alertas` | leitura | Configuração dos [alertas](#alertas), último envio de cada canal e quantos esperam (só chave do MCP; senhas e o caminho do webhook não aparecem). |
+| `listar_backups` | leitura | [Backups](#backups), configuração e último resultado; `incluirS3` consulta também o S3 (só chave do MCP). |
+| `criar_conexao` | alteração | Cria uma conexão (só chave do MCP; a chave dela não é mostrada). |
 | `alterar_configuracoes` | alteração | Muda só os campos informados: empresa, webhook, eventos, RabbitMQ, sempre online, rejeitar chamadas (e mensagem), marcar como lida, ignorar grupos e status. |
+| `renomear_conexao` | alteração | Troca o nome da conexão (`novoNome`) sem desconectar. |
 | `alterar_proxy` | alteração | Grava ou remove (host vazio) o proxy. |
 | `conectar` | alteração | Abre a conexão; sem sessão, gera QR ou código de pareamento (com `telefone`). |
 | `desconectar` | alteração | Desliga mantendo a sessão. |
 | `reconectar` | alteração | Derruba e abre de novo. |
 | `testar_webhook` | alteração | Envia um evento de teste ao webhook e mostra a resposta. |
 | `enviar_mensagem_teste` | alteração | Envia um texto de teste (só para número informado pelo usuário). |
-| `alterar_configuracoes_servidor` | alteração | Troca o limite de mensagens por fila do RabbitMQ (`limiteFilas`, 0 = sem limite). **Não** liga/desliga o MCP nem o só leitura: isso é só no painel (só chave global). |
+| `alterar_configuracoes_servidor` | alteração | Troca o limite de mensagens por fila do RabbitMQ (`limiteFilas`, 0 = sem limite). **Não** liga/desliga o MCP nem o só leitura: isso é só no painel (só chave do MCP). |
+| `alterar_alertas` | alteração | Espera, o que avisar, canais ligados ou não e conexões silenciadas (`silenciar`, `reativar`). Token, senha e destinos só no painel (só chave do MCP). |
+| `testar_alerta` | alteração | Manda um aviso de teste por um canal já configurado no painel (só chave do MCP). |
+| `fazer_backup` | alteração | Faz um backup agora, sem parar as conexões (só chave do MCP). |
+| `alterar_backup` | alteração | Backup automático: ligado ou não, horário, quantos guardar e S3 ligado ou não. Endereço e chaves do S3 só no painel (só chave do MCP). |
 | `gerar_nova_chave` | **destrutiva** | Troca a chave da conexão (a antiga para de valer). |
 | `sair_do_aparelho` | **destrutiva** | Sai do aparelho e apaga a sessão (precisa parear de novo). |
 | `apagar_conexao` | **destrutiva** | Apaga a conexão, a sessão e a chave. |
-| `esvaziar_fila` | **destrutiva** | Apaga as mensagens prontas de **uma** fila do RabbitMQ (a fila continua; só chave global). |
-| `reiniciar_servico` | **destrutiva** | Reinicia o serviço: ele se encerra e o Docker o sobe de novo; as conexões voltam sozinhas (só chave global). **Não** existe volta de versão pelo MCP (decisão de 15/12/2026: exigiria controlar o Docker da máquina). |
+| `esvaziar_fila` | **destrutiva** | Apaga as mensagens prontas de **uma** fila do RabbitMQ (a fila continua; só chave do MCP). |
+| `reiniciar_servico` | **destrutiva** | Reinicia o serviço: ele se encerra e o Docker o sobe de novo; as conexões voltam sozinhas (só chave do MCP). **Não** existe volta de versão pelo MCP (exigiria controlar o Docker da máquina). |
+| `postar_story` | **com confirmação** | Posta um story que os contatos da conta veem por 24 h: texto, foto, vídeo ou áudio (por endereço http(s)). O código vale só para aquele conteúdo. |
+| `apagar_story` | **com confirmação** | Apaga um story para todos, pela ID dele. |
+| `apagar_backup` | **com confirmação** | Apaga um backup do servidor e do S3 (só chave do MCP). |
+| `retomar_conexoes` | **com confirmação** | Reabre as conexões pausadas para mudar de servidor. Nunca com elas já abertas no servidor novo (só chave do MCP). |
+
+**Só no painel, de propósito:** baixar um backup (ele leva as sessões do WhatsApp), restaurar e mudar de servidor.
 
 Com `MCP_READONLY=true` só as de leitura existem.
 
-### Confirmação das ações destrutivas
+### Confirmação das ações
 
-As cinco ações destrutivas (`gerar_nova_chave`, `sair_do_aparelho`, `apagar_conexao`, `esvaziar_fila`, `reiniciar_servico`) funcionam em **dois passos**, e a confirmação acontece **só na conversa com a IA** (não há passo no painel):
+As ações que não dão para desfazer ou que chegam aos contatos (`gerar_nova_chave`, `sair_do_aparelho`, `apagar_conexao`, `esvaziar_fila`, `reiniciar_servico`, `postar_story`, `apagar_story`, `apagar_backup`, `retomar_conexoes`) funcionam em **dois passos**, e a confirmação acontece **só na conversa com a IA** (não há passo no painel):
 
 1. A primeira chamada **não faz nada**: devolve um resumo ("Ação: apagar a conexão…;
    Conexão: comercial") e um **código** como `B9AD-D217`, que vale **2 minutos**.

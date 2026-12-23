@@ -1,7 +1,7 @@
 {
   "name": "inova-conecta-go-painel",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.3.0",
   "type": "module",
   "description": "Painel web do Inova Conecta Go (compilado para internal/panel/web e embutido no binário).",
   "license": "GPL-3.0-only",

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Inova Conecta Go",
-    "version": "1.1.0",
+    "version": "1.3.0",
     "description": "Messaging connections API (linked device). Two APIs on the same server: the native one (/instances) and the one compatible with the Evolution Go format (/instance, /send, /message, /user). Key in the apikey header: the global key opens everything (except MCP, which uses the MCP key), a connection key only that connection. Too many wrong keys block the IP for a while (429 with Retry-After). Unexpected internal errors answer 500 with a generic message; a message send failure (/send routes, react, delete, edit) answers 500 with the real error text. Full guide: docs/api.md; security: docs/security.md.",
     "license": {
       "name": "GPL-3.0-only",
@@ -76,7 +76,7 @@
               "application/json": {
                 "example": {
                   "status": "ok",
-                  "version": "1.1.0",
+                  "version": "1.3.0",
                   "database": "ok",
                   "panel": "index-AbC123.js"
                 }
@@ -368,6 +368,170 @@
         "responses": {
           "204": {
             "description": "No content"
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/name": {
+      "put": {
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Rename connection",
+        "description": "Changes the name without disconnecting: the ID, the key and the session stay the same. The webhook receives InstanceUpdated (changed: name). With RabbitMQ in the default format (QUEUE_NAMING=descriptive), events start going to queues with the new name; the old ones stay until the connection is deleted. Returns the updated connection.",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Connection ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "name": "sales"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/catalog": {
+      "get": {
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Read the catalog",
+        "description": "Products in the connected account's catalog (WhatsApp Business), read-only. The price is in the currency; 0 = no price. Image addresses are temporary: download them right away. No next in the response = last page.",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Connection ID"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Products per page (up to 50)"
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The next from the previous page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "products": [
+                    {
+                      "id": "29363989549922178",
+                      "retailerId": "SKU-1",
+                      "name": "T-shirt",
+                      "description": "Cotton",
+                      "price": 89.9,
+                      "currency": "BRL",
+                      "hidden": false,
+                      "status": "APPROVED",
+                      "images": [
+                        {
+                          "url": "https://media.../foto.jpg",
+                          "thumbnail": "https://media.../mini.jpg"
+                        }
+                      ]
+                    }
+                  ],
+                  "next": "QVFI..."
+                }
+              }
+            }
           },
           "429": {
             "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
@@ -1061,7 +1225,7 @@
             "content": {
               "application/json": {
                 "example": {
-                  "version": "1.1.0",
+                  "version": "1.3.0",
                   "uptime": "3h12m",
                   "instances": {
                     "total": 3,
@@ -1778,6 +1942,829 @@
         }
       }
     },
+    "/server/alerts": {
+      "get": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Alerts: settings and last deliveries",
+        "description": "Messages about offline connections and failed backups, by Telegram, e-mail and webhook. Secrets are never returned (only hasToken and hasPassword). last = last delivery of each channel; pending = alerts waiting to be sent.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "settings": {
+                    "serverName": "VPS 1",
+                    "waitMinutes": 5,
+                    "recovered": true,
+                    "backups": true,
+                    "health": true,
+                    "lang": "en",
+                    "muted": [],
+                    "telegram": {
+                      "enabled": true,
+                      "chatId": "-1001234567890"
+                    },
+                    "webhook": {
+                      "enabled": false,
+                      "url": ""
+                    },
+                    "email": {
+                      "enabled": false,
+                      "host": "smtp.example.com",
+                      "port": 465,
+                      "security": "tls",
+                      "user": "alerts@example.com",
+                      "from": "alerts@example.com",
+                      "to": [
+                        "team@example.com"
+                      ]
+                    }
+                  },
+                  "last": {
+                    "telegram": {
+                      "at": "2026-12-22T10:00:00-03:00",
+                      "ok": true
+                    }
+                  },
+                  "pending": 0
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Configure the alerts",
+        "description": "Send the whole configuration. waitMinutes (1 to 1440) = time offline before alerting; logged out, banned and session opened elsewhere alert immediately. muted = IDs of the connections that do not alert. Empty telegramToken and emailPassword keep the saved ones. email.security: tls, starttls or none.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "serverName": "VPS 1",
+                "waitMinutes": 5,
+                "recovered": true,
+                "backups": true,
+                "health": true,
+                "lang": "en",
+                "muted": [],
+                "telegram": {
+                  "enabled": true,
+                  "chatId": "-1001234567890"
+                },
+                "webhook": {
+                  "enabled": false,
+                  "url": ""
+                },
+                "email": {
+                  "enabled": false,
+                  "host": "smtp.example.com",
+                  "port": 465,
+                  "security": "tls",
+                  "user": "alerts@example.com",
+                  "from": "alerts@example.com",
+                  "to": [
+                    "team@example.com"
+                  ]
+                },
+                "telegramToken": "",
+                "emailPassword": ""
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/alerts/test": {
+      "post": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Send a test alert",
+        "description": "Same body as the PUT plus channel (telegram, webhook or email). Uses what is in the body, without saving. 400 with the reason if the channel refuses.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "sent": true
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "serverName": "VPS 1",
+                "waitMinutes": 5,
+                "recovered": true,
+                "backups": true,
+                "health": true,
+                "lang": "en",
+                "muted": [],
+                "telegram": {
+                  "enabled": true,
+                  "chatId": "-1001234567890"
+                },
+                "webhook": {
+                  "enabled": false,
+                  "url": ""
+                },
+                "email": {
+                  "enabled": false,
+                  "host": "smtp.example.com",
+                  "port": 465,
+                  "security": "tls",
+                  "user": "alerts@example.com",
+                  "from": "alerts@example.com",
+                  "to": [
+                    "team@example.com"
+                  ]
+                },
+                "channel": "telegram",
+                "telegramToken": "",
+                "emailPassword": ""
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/alerts/telegram/chats": {
+      "post": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Find the Telegram chat",
+        "description": "Lists who talked to the bot in the last 24 hours, to find the chatId. An empty telegramToken uses the saved one.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": [
+                  {
+                    "id": "-1001234567890",
+                    "title": "Team",
+                    "type": "supergroup"
+                  }
+                ]
+              }
+            }
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "telegramToken": ""
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/backups": {
+      "get": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Backups: list and settings",
+        "description": "Backups stored on the server, settings and the last result. With s3=1, also those on S3. persistent=false: the folder is not a volume. paused=true: connections stopped for the server move.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "s3",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "1 = also query S3"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "settings": {
+                    "enabled": true,
+                    "time": "03:00",
+                    "daily": 7,
+                    "weekly": 4,
+                    "s3": {
+                      "enabled": true,
+                      "endpoint": "https://s3.example.com",
+                      "region": "",
+                      "bucket": "backups",
+                      "folder": "conecta",
+                      "accessKey": "AKIA..."
+                    }
+                  },
+                  "last": {
+                    "at": "2026-12-22T03:00:00-03:00",
+                    "name": "auto-20261222-030000.icb",
+                    "ok": true
+                  },
+                  "items": [
+                    {
+                      "name": "auto-20261222-030000.icb",
+                      "kind": "auto",
+                      "createdAt": "2026-12-22T03:00:00-03:00",
+                      "size": 142336,
+                      "local": true,
+                      "remote": true
+                    }
+                  ],
+                  "persistent": true,
+                  "timezone": "-03",
+                  "now": "2026-12-22T10:00:00-03:00",
+                  "paused": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Make a backup now",
+        "description": "Connections stay online. With move: true, stops every connection first (server move): they only come back with POST /server/connections/resume.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "name": "manual-20261222-101500.icb",
+                  "kind": "manual",
+                  "createdAt": "2026-12-22T10:15:00-03:00",
+                  "size": 142336,
+                  "local": true,
+                  "remote": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "move": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/backups/settings": {
+      "put": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Configure the backups",
+        "description": "Time in the server's time zone (TZ), how many daily (1 to 60) and weekly (0 to 52) to keep, and upload to S3. With S3 on, access is tested before saving. An empty s3SecretKey keeps the saved one.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "enabled": true,
+                "time": "03:00",
+                "daily": 7,
+                "weekly": 4,
+                "s3": {
+                  "enabled": true,
+                  "endpoint": "https://s3.example.com",
+                  "region": "",
+                  "bucket": "backups",
+                  "folder": "conecta",
+                  "accessKey": "AKIA..."
+                },
+                "s3SecretKey": ""
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/backups/{name}": {
+      "get": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Download a backup",
+        "description": "The .icb file (encrypted with TOKEN_ENCRYPTION_KEY), from the server or from S3.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Queue name"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Delete a backup",
+        "description": "Deletes it from the server and from S3 (204).",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Queue name"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/backups/restore": {
+      "post": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Restore: send and check",
+        "description": "Takes the file in the body (application/octet-stream) or, as JSON, the name of a stored backup. It only checks: nothing changes until confirmed. If the backup is from another server, send its TOKEN_ENCRYPTION_KEY in the X-Backup-Key header (without it: 422). 409 if it is from another version.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "backup": {
+                    "createdAt": "2026-12-22T03:00:00Z",
+                    "version": "1.3.0",
+                    "connections": 7,
+                    "paired": 7
+                  },
+                  "currentConnections": 0
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "name": "auto-20261222-030000.icb"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Restore: cancel",
+        "description": "Discards the file sent and not yet confirmed.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/backups/restore/confirm": {
+      "post": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Restore: confirm",
+        "description": "Makes a safety copy of the current data, restarts the service and swaps the database before opening connections (202). If it fails, the database stays as it was.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": "Success"
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/connections/resume": {
+      "post": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Resume paused connections",
+        "description": "Gives up the server move and opens the connections here again. Never use it with them already open on the new server.",
+        "x-auth": "global",
+        "security": [
+          {
+            "chaveGlobal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/server/mcp-key": {
       "get": {
         "tags": [
@@ -1929,7 +2916,7 @@
           "Diagnostics"
         ],
         "summary": "Contact email and heartbeat",
-        "description": "State of the optional contact email (pending = nobody answered, skipped, saved), the email, whether the HEARTBEAT_URL server confirmed it, the random installation code and the last heartbeat (hourly; default: the project license server; HEARTBEAT_URL=off = nothing is sent).",
+        "description": "State of the optional contact email (pending = nobody answered, skipped, saved), the email, whether the project server confirmed it, the random installation code and the last heartbeat (hourly, to the project license server).",
         "x-auth": "global",
         "security": [
           {
@@ -2338,6 +3325,100 @@
                   "history": [],
                   "pending": [],
                   "recentLogs": []
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/health": {
+      "get": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Number health",
+        "description": "Risk estimate of the number: level = learning (first 7 days), green, yellow or red, with the reasons (signals) and what to do. numbers = counts used; days = last 30 days. It only counts what the API sends to people. Texts come in the language of the Accept-Language header.",
+        "x-auth": "ambas",
+        "security": [
+          {
+            "chaveGlobal": []
+          },
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Connection ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "level": "yellow",
+                  "since": "2026-12-22T10:00:00-03:00",
+                  "checkedAt": "2026-12-22T10:05:00-03:00",
+                  "newConnection": false,
+                  "signals": [
+                    {
+                      "id": "undelivered",
+                      "level": "yellow",
+                      "value": 0.38,
+                      "normal": 0.09,
+                      "text": "38% of the messages were not delivered within 6 hours (this number's normal is 9%).",
+                      "hint": "Stop bulk sending and check the list for old or wrong numbers."
+                    }
+                  ],
+                  "numbers": {
+                    "sent": 100,
+                    "undelivered": 38,
+                    "normalUndelivered": 0.09,
+                    "newContacts": 12,
+                    "normalNewContacts": 10,
+                    "called": 60,
+                    "replied": 21,
+                    "sameText": 4,
+                    "perMinute": 2
+                  },
+                  "days": [
+                    {
+                      "day": "2026-12-22",
+                      "sent": 100,
+                      "undelivered": 38,
+                      "newContacts": 12,
+                      "replied": 5
+                    }
+                  ]
                 }
               }
             }
@@ -4196,6 +5277,90 @@
                     ]
                   }
                 ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/send/story": {
+      "post": {
+        "tags": [
+          "Sending"
+        ],
+        "summary": "Story (Status)",
+        "description": "type: text (with backgroundColor, textColor and font), image, video (caption) or audio (backgroundColor). url: http(s) address, data URI or base64; also accepts multipart (file field). Goes to the contacts saved in the phone's address book, following the Status privacy; recipients says how many it was addressed to. To delete: /message/delete with chat status@broadcast.",
+        "x-auth": "conexao",
+        "security": [
+          {
+            "chaveConexao": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "success",
+                  "data": {
+                    "Info": {
+                      "ID": "3EB0B624E97D99B205EB8D",
+                      "Chat": "5511999998888@s.whatsapp.net",
+                      "IsFromMe": true,
+                      "Timestamp": "2026-12-14T09:10:00-03:00"
+                    },
+                    "Message": {}
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "IP blocked for too many wrong keys (Retry-After header with the seconds left). Unblock it in the Security tab.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "too many attempts with an invalid key: this IP (203.0.113.9) is blocked for another 15 min. Unblock it in the panel, Security tab"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Send failure: the real error text of the messaging library (e.g. number without an account, server refused). No active session: no active session found.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "server returned error 479"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "message"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "type": "text",
+                "text": "New arrivals today!",
+                "backgroundColor": "#6D28D9",
+                "textColor": "#FFFFFF",
+                "font": "bold"
               }
             }
           }

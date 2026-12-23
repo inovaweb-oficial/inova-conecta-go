@@ -115,3 +115,12 @@
   background-clip: text;
   color: transparent;
 }
+
+/* Entrada de página e de seção: curta e só de opacidade/posição (barata para o navegador). */
+@keyframes enter { from { opacity: 0; transform: translateY(4px); } }
+.enter { animation: enter 0.12s ease-out; }
+
+/* Itens de lista longa: o navegador só desenha os que estão na tela. */
+.row-lazy { content-visibility: auto; contain-intrinsic-size: auto 60px; }
+.log-lazy { content-visibility: auto; contain-intrinsic-size: auto 29px; }
+.section-lazy { content-visibility: auto; contain-intrinsic-size: auto 520px; }

@@ -15,16 +15,15 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
-	waLog "go.mau.fi/whatsmeow/util/log"
 	"google.golang.org/protobuf/proto"
 
 	"inova-conecta-go/internal/instances"
-	"inova-conecta-go/internal/metrics"
 	"inova-conecta-go/internal/outbound"
 )
 
@@ -48,7 +47,7 @@ type Manager struct {
 	repo      *instances.Repository
 	container *sqlstore.Container
 	log       *slog.Logger
-	libLog    waLog.Logger
+	libLog    *libLogger
 	opts      Options
 
 	dispatcher *outbound.Dispatcher
@@ -61,6 +60,13 @@ type Manager struct {
 	// Tentativas de reabrir cada conexão (recovery.go) e última busca da versão do WhatsApp Web.
 	retries          map[string]int
 	versionCheckedAt time.Time
+	paused           atomic.Bool // mudança de servidor (pause.go)
+	activity         Activity    // saúde do número (health.go); nil = desligada
+}
+
+// PrepareStore cria ou atualiza as tabelas da whatsmeow (antes de restaurar um backup).
+func PrepareStore(ctx context.Context, db *sql.DB, log *slog.Logger) error {
+	return sqlstore.NewWithDB(db, "postgres", newLibLogger(log.With("origem", "whatsmeow"), "warn")).Upgrade(ctx)
 }
 
 func NewManager(ctx context.Context, db *sql.DB, repo *instances.Repository, dispatcher *outbound.Dispatcher, log *slog.Logger, opts Options) (*Manager, error) {
@@ -73,7 +79,7 @@ func NewManager(ctx context.Context, db *sql.DB, repo *instances.Repository, dis
 	}
 
 	mctx, cancel := context.WithCancel(context.Background())
-	return &Manager{
+	m := &Manager{
 		repo:       repo,
 		container:  container,
 		log:        log,
@@ -84,7 +90,9 @@ func NewManager(ctx context.Context, db *sql.DB, repo *instances.Repository, dis
 		cancel:     cancel,
 		sessions:   map[string]*Session{},
 		retries:    map[string]int{},
-	}, nil
+	}
+	m.loadPaused(ctx)
+	return m, nil
 }
 
 // RestoreAll reconecta, sem clique, todas as conexões pareadas que estavam ativas.
@@ -92,6 +100,10 @@ func NewManager(ctx context.Context, db *sql.DB, repo *instances.Repository, dis
 func (m *Manager) RestoreAll(ctx context.Context) {
 	if err := m.repo.ResetLive(ctx); err != nil {
 		m.log.Warn("não foi possível limpar o status da execução anterior", "erro", err)
+	}
+	if m.Paused() {
+		m.log.Warn("conexões pausadas (mudança de servidor): nenhuma será aberta até retomar na aba Backup")
+		return
 	}
 	list, err := m.repo.ListAutoConnect(ctx)
 	if err != nil {
@@ -102,7 +114,7 @@ func (m *Manager) RestoreAll(ctx context.Context) {
 
 	ok := 0
 	for _, inst := range list {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || m.Paused() {
 			return
 		}
 		s, created := m.getOrCreate(inst)
@@ -141,6 +153,9 @@ type ConnectResult struct {
 // Connect abre a conexão. Se a instância já foi pareada, só conecta; se não,
 // inicia o pareamento por QR e, se phone vier preenchido, também gera o código.
 func (m *Manager) Connect(ctx context.Context, id, phone string) (ConnectResult, error) {
+	if m.Paused() {
+		return ConnectResult{}, ErrPaused
+	}
 	inst, err := m.repo.Get(ctx, id)
 	if err != nil {
 		return ConnectResult{}, err
@@ -223,7 +238,7 @@ func (m *Manager) Logout(ctx context.Context, id string) error {
 			}
 		}
 	}
-	return m.repo.ClearSession(ctx, id, instances.StatusLoggedOut, "saída pedida pela API")
+	return m.repo.ClearSession(ctx, id, instances.StatusLoggedOut, instances.ReasonAPILogout)
 }
 
 // Delete sai do aparelho e apaga a conexão.
@@ -289,14 +304,10 @@ func (m *Manager) SendText(ctx context.Context, id, to, text string) (string, ti
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	msg := &waE2E.Message{Conversation: proto.String(text)}
-	resp, err := client.SendMessage(ctx, jid, msg)
+	resp, err := m.SendMessage(ctx, id, jid, &waE2E.Message{Conversation: proto.String(text)})
 	if err != nil {
-		metrics.Inc("inova_conecta_messages_sent_total", "result", "error")
 		return "", time.Time{}, err
 	}
-	metrics.Inc("inova_conecta_messages_sent_total", "result", "ok")
-	s.publishSent(jid, resp, msg)
 	return resp.ID, resp.Timestamp, nil
 }
 

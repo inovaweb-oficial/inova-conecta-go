@@ -39,13 +39,13 @@ export function BlurFade({
   children,
   className,
   variant,
-  duration = 0.4,
+  duration = 0.18,
   delay = 0,
   offset = 6,
   direction = "down",
   inView = false,
   inViewMargin = "-50px",
-  blur = "6px",
+  blur = "",
   ...props
 }: BlurFadeProps) {
   const ref = useRef(null)
@@ -56,15 +56,16 @@ export function BlurFade({
       [direction === "left" || direction === "right" ? "x" : "y"]:
         direction === "right" || direction === "down" ? -offset : offset,
       opacity: 0,
-      filter: `blur(${blur})`,
+      // Sem desfoque por padrão: animar filter custa caro e atrasava a abertura das páginas.
+      ...(blur ? { filter: `blur(${blur})` } : {}),
     },
     visible: {
       [direction === "left" || direction === "right" ? "x" : "y"]: 0,
       opacity: 1,
-      filter: `blur(0px)`,
+      ...(blur ? { filter: "blur(0px)" } : {}),
       // InovaWeb: no fim tira o filter. Qualquer filter (mesmo blur(0px)) prende os filhos com
       // position:fixed (barras flutuantes, menus sem portal) a este bloco.
-      transitionEnd: { filter: "none" },
+      ...(blur ? { transitionEnd: { filter: "none" } } : {}),
     } as Variants[string],
   }
   const combinedVariants = variant ?? defaultVariants
@@ -86,7 +87,7 @@ export function BlurFade({
         exit="hidden"
         variants={combinedVariants}
         transition={{
-          delay: 0.04 + delay,
+          delay,
           duration,
           ease: "easeOut",
           ...(shouldTransitionFilter ? { filter: { duration } } : {}),

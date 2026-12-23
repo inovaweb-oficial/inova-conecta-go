@@ -56,21 +56,3 @@ func TestOutboundProtectionDefaultOff(t *testing.T) {
 		t.Fatal("OUTBOUND_PROTECTION=true liga no início")
 	}
 }
-
-func TestHeartbeatURL(t *testing.T) {
-	cases := map[string]string{
-		"":                           DefaultHeartbeatURL,
-		"  ":                         DefaultHeartbeatURL,
-		"off":                        "",
-		"OFF":                        "",
-		"false":                      "",
-		"0":                          "",
-		"none":                       "",
-		"https://meu.exemplo/hb.php": "https://meu.exemplo/hb.php",
-	}
-	for in, want := range cases {
-		if got := heartbeatURL(in); got != want {
-			t.Errorf("heartbeatURL(%q) = %q; quero %q", in, got, want)
-		}
-	}
-}

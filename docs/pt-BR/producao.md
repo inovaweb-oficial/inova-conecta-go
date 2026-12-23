@@ -215,7 +215,8 @@ ufw allow from <IP-do-consumidor> to any port 15672 proto tcp
 
 ```bash
 cd /opt/inova-conecta-go-src
-git pull
+git fetch --tags
+git checkout v<nova versão>
 cd deploy
 # no .env: VERSION=<nova versão>
 docker compose up -d --build inova-conecta
@@ -233,6 +234,32 @@ banco são sempre aditivas, e a versão anterior continua lendo.
 
 O que importa está no Postgres: conexões, chaves das sessões e a fila de saída dos
 eventos. **Perder o banco = parear todos os números de novo.**
+
+### Pelo painel (recomendado)
+
+A aba **Backup** faz uma cópia todo dia às 03:00 com as conexões no ar, guarda 7 diários e 4 semanais e pode mandar também
+para um armazenamento compatível com S3 (AWS, RustFS, MinIO, R2). Prefira um S3 em **outro** servidor: a cópia que está na
+mesma VPS se perde com ela.
+
+- **Guarde a `TOKEN_ENCRYPTION_KEY` num cofre de senhas.** O arquivo é criptografado com ela; sem ela o backup não serve.
+- Os arquivos ficam no volume `inova_conecta_backups` (`/backups` no contêiner). Se o seu `docker-compose.yml` é de antes da
+  1.3.0, atualize: sem o volume, recriar o contêiner apaga os backups (a aba avisa).
+- **Restaurar:** aba Backup, **Restaurar** num item ou **Restaurar um arquivo**. Antes é feita uma cópia do que há agora, e o
+  serviço reinicia. A versão precisa ser a que fez o backup: restaure e depois atualize.
+
+### Trocar de servidor sem ler os QR de novo
+
+1. Instale o Inova Conecta Go no servidor novo, **na mesma versão**, e abra o painel dele.
+2. No antigo, aba Backup, **Parar conexões e baixar**. Elas ficam paradas lá, mesmo reiniciando.
+3. No novo, **Restaurar um arquivo**, e informe a `TOKEN_ENCRYPTION_KEY` do servidor **antigo** quando pedir. O novo continua com as chaves dele.
+4. As conexões voltam sozinhas no novo. Aponte para ele o domínio e os sistemas que usam a API.
+5. Desligue o antigo. Desistiu **antes** do passo 3? **Retomar** no antigo.
+
+> Nunca abra as mesmas conexões nos dois servidores: o WhatsApp derruba as sessões e pode ser preciso parear de novo.
+
+Atrás do Nginx, um backup grande precisa de um `client_max_body_size` maior (o exemplo acima usa 110 MB).
+
+### Pela linha de comando
 
 ```bash
 # backup (comprimido, com data no nome)
@@ -320,6 +347,13 @@ docker logs --since 1h inova_conecta_go     # última hora
 - **Rotação:** cada contêiner guarda até 6 arquivos de 50 MB (`json-file`).
 - **Para investigar um problema:** `LOG_LEVEL=debug` por pouco tempo. A biblioteca
   de conexão tem o próprio nível (`LIB_LOG_LEVEL`), muito falante em `debug`.
+- **Avisos inofensivos da biblioteca ficam escondidos** (recado vazio de um contato, contato que trocou de
+  celular, status/story que não abriu). Só aparecem com `LOG_LEVEL=debug` e `LIB_LOG_LEVEL=debug`.
+- **Mensagem que chegou sem conteúdo:** o serviço pede de novo ao remetente e ao celular da conta. O log diz
+  depois se ela foi recuperada (`INFO`) ou não em 2 minutos (`WARN`), com contato e horário: no segundo
+  caso, confira a mensagem no celular.
+- **Ajustes das conversas fora de sincronia** (fixar, arquivar, silenciar): o serviço baixa tudo de novo e, se
+  ainda não bater, pede uma cópia ao celular, no máximo uma vez a cada 6 horas. Envio e recebimento não são afetados.
 - Os últimos 2.000 registros também ficam em memória: aba **Logs** do painel e
   `GET /logs` (com filtro por conexão, nível e texto).
 

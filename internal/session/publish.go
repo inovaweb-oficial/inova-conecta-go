@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode"
 
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"golang.org/x/text/runes"
 	"golang.org/x/text/transform"
@@ -33,7 +34,7 @@ type Profile struct {
 	HistoryImport *instances.HistoryImport
 }
 
-// envelope é o formato de todo evento (docs/eventos.md, seção 2).
+// envelope é o formato de todo evento (docs/pt-BR/eventos.md, seção 2).
 type envelope struct {
 	Event         string `json:"event"`
 	InstanceID    string `json:"instanceId"`
@@ -53,7 +54,7 @@ var KnownEvents = map[string]bool{
 	"ALL": true, "MESSAGE": true, "SEND_MESSAGE": true, "READ_RECEIPT": true, "CONNECTION": true,
 	"QRCODE": true, "PICTURE": true, "CONTACT": true, "PRESENCE": true,
 	"CHAT_PRESENCE": true, "CALL": true, "GROUP": true, "LABEL": true,
-	"NEWSLETTER": true, "BUTTON_CLICK": true,
+	"NEWSLETTER": true, "BUTTON_CLICK": true, "STORY": true, "VIEW_ONCE": true,
 }
 
 // eventCategory liga cada evento ao nome de assinatura que o libera.
@@ -70,6 +71,8 @@ var eventCategory = map[string]string{
 	"LabelEdit": "LABEL", "LabelAssociationChat": "LABEL", "LabelAssociationMessage": "LABEL",
 	"NewsletterJoin": "NEWSLETTER", "NewsletterLeave": "NEWSLETTER",
 	"ButtonClick": "BUTTON_CLICK",
+	"Story":       "STORY",
+	"ViewOnce":    "VIEW_ONCE",
 }
 
 func subscribed(events []string, event string, chat types.JID) bool {
@@ -97,6 +100,22 @@ func subscribed(events []string, event string, chat types.JID) bool {
 	return false
 }
 
+// ownStoryView diz se o evento é a visualização de um story postado por esta
+// conta: sai mesmo com "ignorar status" ligado, que vale para os stories dos
+// contatos. Recibo de leitura de outra pessoa só existe para story nosso; o
+// nosso (story de um contato visto em outro aparelho) continua de fora.
+func ownStoryView(state string, data any) bool {
+	r, ok := data.(receiptData)
+	return ok && state == "Read" && r.Receipt != nil && !r.IsFromMe
+}
+
+// isOwnStory diz se a mensagem é um story postado (ou apagado) por esta conta
+// em outro aparelho, como o celular. Nossa reação a um story não conta.
+func isOwnStory(info types.MessageInfo, msg *waE2E.Message) bool {
+	return info.IsFromMe && info.Chat == types.StatusBroadcastJID &&
+		msg.GetReactionMessage() == nil && msg.GetEncReactionMessage() == nil
+}
+
 // publish monta o envelope e entrega no RabbitMQ e/ou no webhook da conexão.
 // chat é a conversa do evento (vazio quando não se aplica), usado nos filtros.
 func (s *Session) publish(event, state string, chat types.JID, data any) {
@@ -114,7 +133,7 @@ func (s *Session) publish(event, state string, chat types.JID, data any) {
 	if set.IgnoreGroups && chat.Server == types.GroupServer {
 		return
 	}
-	if set.IgnoreStatus && chat.Server == types.BroadcastServer {
+	if set.IgnoreStatus && chat.Server == types.BroadcastServer && event != "Story" && !ownStoryView(state, data) {
 		return
 	}
 

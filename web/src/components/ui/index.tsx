@@ -148,14 +148,14 @@ export function Modal({
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-sm p-4"
-          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+          className="fixed inset-0 z-50 grid place-items-center bg-black/65 p-4"
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.1 }}
           onMouseDown={(e) => e.target === e.currentTarget && onClose()}
         >
           <motion.div
             role="dialog" aria-modal="true"
-            initial={{ opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.98 }}
-            transition={{ type: "spring", stiffness: 380, damping: 30 }}
+            initial={{ y: 8 }} animate={{ y: 0 }} exit={{ y: 4 }}
+            transition={{ duration: 0.12, ease: "easeOut" }}
             className={cn("relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl", wide ? "max-w-3xl" : "max-w-xl")}
           >
             <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">

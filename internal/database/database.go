@@ -180,6 +180,57 @@ var migrations = []string{
 		PRIMARY KEY (instance_id, message_id)
 	)`,
 	`CREATE INDEX IF NOT EXISTS ic_polls_created_idx ON ic_polls (created_at)`,
+
+	// Alertas: situação de cada conexão (o que já foi avisado) e avisos que
+	// esperam para sair (Telegram, webhook, e-mail), guardados por 24 horas.
+	`CREATE TABLE IF NOT EXISTS ic_alert_state (
+		instance_id TEXT        PRIMARY KEY,
+		kind        TEXT        NOT NULL,
+		since       TIMESTAMPTZ NOT NULL,
+		alerted     TEXT        NOT NULL DEFAULT ''
+	)`,
+	`CREATE TABLE IF NOT EXISTS ic_alert_queue (
+		id              BIGSERIAL   PRIMARY KEY,
+		channel         TEXT        NOT NULL,
+		payload         TEXT        NOT NULL,
+		attempts        INTEGER     NOT NULL DEFAULT 0,
+		next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+		created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+	)`,
+
+	// Saúde do número: hora real da entrega e quais envios contam (conteúdo novo
+	// para uma pessoa; edição, apagada, reação, grupo e status não contam).
+	`ALTER TABLE ic_message_status
+		ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ,
+		ADD COLUMN IF NOT EXISTS counted      BOOLEAN NOT NULL DEFAULT FALSE`,
+	`CREATE INDEX IF NOT EXISTS ic_message_status_counted_idx ON ic_message_status (created_at) WHERE counted`,
+	// Contatos já conhecidos de cada conexão, com o número embaralhado: cold_at =
+	// a primeira mensagem partiu da API; replied_at = primeira resposta.
+	`CREATE TABLE IF NOT EXISTS ic_health_contacts (
+		instance_id TEXT        NOT NULL,
+		contact     BYTEA       NOT NULL,
+		cold_at     TIMESTAMPTZ,
+		replied_at  TIMESTAMPTZ,
+		in_at       TIMESTAMPTZ,
+		seen_at     TIMESTAMPTZ NOT NULL,
+		PRIMARY KEY (instance_id, contact)
+	)`,
+	`CREATE INDEX IF NOT EXISTS ic_health_contacts_cold_idx ON ic_health_contacts (cold_at) WHERE cold_at IS NOT NULL`,
+	// Contagens por dia (90 dias) e situação atual de cada conexão.
+	`CREATE TABLE IF NOT EXISTS ic_health_days (
+		instance_id  TEXT    NOT NULL,
+		day          DATE    NOT NULL,
+		sent         INTEGER NOT NULL DEFAULT 0,
+		checked      INTEGER NOT NULL DEFAULT 0,
+		undelivered  INTEGER NOT NULL DEFAULT 0,
+		new_contacts INTEGER NOT NULL DEFAULT 0,
+		replied      INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (instance_id, day)
+	)`,
+	`CREATE TABLE IF NOT EXISTS ic_health_state (
+		instance_id TEXT PRIMARY KEY,
+		data        TEXT NOT NULL
+	)`,
 }
 
 func Migrate(ctx context.Context, db *sql.DB) error {

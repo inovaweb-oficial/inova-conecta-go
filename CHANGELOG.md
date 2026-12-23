@@ -2,10 +2,62 @@
 
 All notable changes to Inova Conecta Go. Details and how-tos in the
 [security guide](docs/security.md) and in [docs/api.md](docs/api.md).
+From 1.3.0 on, also [in Portuguese](docs/pt-BR/CHANGELOG.md).
 
-## Unreleased
+## 1.3.0
+
+### Added
+- **Alerts tab:** a message by Telegram, e-mail or webhook when a connection drops and does not come back (5 minutes by
+  default), logs out, is banned or is opened elsewhere, when it returns, and when a backup fails. Several drops become one
+  message, connections can be excluded, and alerts that could not be sent are retried for 24 hours. Routes `/server/alerts`.
+- **Backup tab:** automatic encrypted copy every day without stopping the connections (7 daily and 4 weekly), manual
+  copy, download, restore and optional upload to any S3-compatible storage. Routes `/server/backups`.
+- **Change servers without scanning the QRs again:** stop the connections and download the copy on the old server, restore
+  it on the new one. The new server keeps its own keys.
+- **Number health:** each connection shows green, yellow or red, comparing deliveries, new contacts, replies, repeated content
+  and pace with what is normal for that number, with the reasons, what to do and the last 30 days. It learns for 7 days, alerts
+  when it gets worse or is back to normal, and never holds a message. Route `GET /instances/{id}/health` and field `health`.
+- **Post stories (WhatsApp Status):** `POST /send/story` with text on a colored background, photo or video with caption,
+  or audio, as JSON or file upload. Delete with `/message/delete` and chat `status@broadcast`.
+  Views arrive as `Receipt` events, even with "Ignore status" on (which still hides the stories of your contacts).
+- **Stories posted from the phone:** the new `Story` event, subscription `STORY`, reports stories posted or deleted from the
+  phone, even with "Ignore status" on. It is off by default and never includes your contacts' stories.
+- **View-once messages:** the new `ViewOnce` event, subscription `VIEW_ONCE`, tells that one arrived, from whom and when.
+  The content is not delivered to linked devices and only opens on the phone. Off by default.
+- **Read the WhatsApp Business catalog:** `GET /instances/{id}/catalog` lists the products of the connected account
+  (name, description, price, code, status and photos), 50 per page, read-only.
+- **Rename a connection** without disconnecting it: pencil next to the name in the panel, `PUT /instances/{id}/name`
+  and the MCP tool `renomear_conexao`. The ID, the key and the session stay the same, and the webhook receives
+  `InstanceUpdated` with `changed: ["name"]`. With the default queue format, the next events go to queues with the new name.
+- **12 new MCP tools** (41 in total): number health, catalog, stories, alerts and backups. Posting or deleting a story, deleting a
+  backup and resuming paused connections ask for confirmation in the conversation. Downloading and restoring backups, moving
+  servers, and alert and S3 passwords and destinations stay panel-only.
+
+### Fixed
+- **Message status stuck on "Sent":** a receipt that arrived before the message was saved was lost. It is now applied right after.
+- **`POST /instances/{id}/send/text`** now saves the message status too, like the other send routes.
+- **Docker Compose:** the Postgres health check no longer shows "variable is not set" warnings when
+  `POSTGRES_USER` and `POSTGRES_DB` are not in `.env`.
+- **Chat settings stuck out of sync** (`mismatching LTHash`): the collection is now downloaded again and, if it
+  still does not match, a copy is requested from the phone (at most once every 6 hours). Before, every new change failed forever.
+- **Messages that arrive without content** are now tracked: the log says whether each one was recovered or not,
+  with contact and time.
+- **Quieter logs and diagnostics:** harmless library notices moved to `debug`, so they no longer turn the
+  connection checklist yellow. A hidden or missing profile picture is no longer logged as an error, and real
+  picture failures now show the connection. API responses are unchanged.
+- **Connection checklist stuck on red** for 24 hours after drops that were already over: only drops in the last hour
+  raise an alert now. Older ones are shown as information, with how long ago the last one was.
+- **One-time codes and access tokens** received from WhatsApp are never written to the log, not even in `debug`.
 
 ### Changed
+- **Faster panel:** the files are now sent compressed (161 KB instead of 670 KB on the first visit) and only when they
+  change, each page is loaded separately, pages open with the last known data and the heavy blur animations are gone.
+- **Anonymous heartbeat is always sent:** the `HEARTBEAT_URL` variable was removed, so `HEARTBEAT_URL=off` no longer
+  turns it off (a value left in `.env` is ignored). It still sends only the random installation code, the version
+  and, once, the optional contact email. A failure only goes to the log and is retried on the next one.
+  The first one now goes 30 seconds after start (it was 5 minutes), then every hour.
+- **Credits** in the panel, `NOTICE` and docs now show 2027.
+- **CI:** the container started by the automated tests no longer reaches the heartbeat server.
 - **Recommended RabbitMQ settings** in `deploy/rabbitmq.conf`: `max_channels_per_connection = 2048`
   (RabbitMQ 4.4 defaults to 256, and consumers that open one channel per queue, such as InovaWeb, stop
   receiving events at about 25 connections), `max_connections = 20000` and `tcp_listen_options.backlog = 4096`.
@@ -16,9 +68,23 @@ All notable changes to Inova Conecta Go. Details and how-tos in the
 ### Docs
 - New **RabbitMQ settings** section in the production guide: values and why, memory limit, one user per
   consumer, how to check and apply, symptoms.
+- Production guide: how to read the notices about messages without content and chat settings out of sync.
+- Events guide corrected: after a rename, the old queues stay until the connection is deleted.
+- New **From 1.1.0 to 1.3.0** section in the Docker tutorial, and examples of the alerts, backup and number health bodies in the API guide.
+- Brazilian Portuguese guides of the panel and of the events rewritten, now matching the English ones.
+- Receipts corrected: "audio played" was listed, but it was never published.
 - New **AGENTS.md** with the installation and operation rules for AI assistants.
 - Keys and passwords are generated with `openssl rand -hex 32`: Base64 may produce a `/`, which breaks the
   database and RabbitMQ addresses.
+
+### Upgrading
+- **Update `docker-compose.yml`** to get the backups volume; without it, recreating the container deletes the backups
+  kept on the server.
+- The database gains five small tables (`ic_alert_*` and `ic_health_*`) and two columns in `ic_message_status`, created on start.
+- Nothing to change in `.env`; a leftover `HEARTBEAT_URL` line can be deleted.
+- To get the Docker Compose and RabbitMQ fixes, also update `docker-compose.yml` and `rabbitmq.conf`:
+  changing only the image does not bring them.
+- A system that reads RabbitMQ queues by a fixed name must be updated after a connection is renamed.
 
 ## 1.1.0
 

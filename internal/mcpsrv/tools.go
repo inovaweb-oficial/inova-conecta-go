@@ -73,6 +73,11 @@ type configIn struct {
 	IgnorarStatusStory *bool     `json:"ignorarStatus,omitempty" jsonschema:"não enviar eventos de status (stories)"`
 }
 
+type renomearIn struct {
+	Conexao  string `json:"conexao,omitempty" jsonschema:"nome atual ou ID da conexão"`
+	NovoNome string `json:"novoNome" jsonschema:"nome novo: 1 a 64 letras, números, ponto, hífen ou sublinhado"`
+}
+
 type proxyIn struct {
 	Conexao   string `json:"conexao,omitempty" jsonschema:"nome ou ID da conexão"`
 	Protocolo string `json:"protocolo,omitempty" jsonschema:"http, https ou socks5 (padrão http)"`
@@ -262,9 +267,12 @@ func (s *Server) registerTools(srv *mcp.Server, readOnlyMode bool) {
 			return s.result(ctx, "ver_auditoria_mcp", "", st, b, err)
 		})
 
+	s.registerOpsRead(srv)
+
 	if readOnlyMode {
 		return
 	}
+	s.registerOpsWrite(srv)
 
 	// Alteração
 	mcp.AddTool(srv, &mcp.Tool{Name: "criar_conexao", Title: "Criar conexão", Annotations: change,
@@ -300,6 +308,17 @@ func (s *Server) registerTools(srv *mcp.Server, readOnlyMode bool) {
 			setIf(body, "ignoreStatus", in.IgnorarStatusStory)
 			st, b, err := s.call(ctx, http.MethodPut, "/instances/"+inst.ID+"/settings", body)
 			return s.result(ctx, "alterar_configuracoes", inst.Name, st, b, err)
+		})
+
+	mcp.AddTool(srv, &mcp.Tool{Name: "renomear_conexao", Title: "Renomear conexão", Annotations: change,
+		Description: "Troca o nome da conexão sem desconectar (ID, chave e sessão continuam). Com RabbitMQ no formato padrão, as filas levam o nome: os eventos passam a sair em filas com o nome novo. Avise o usuário se o sistema dele lê filas com nome fixo."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in renomearIn) (*mcp.CallToolResult, any, error) {
+			inst, err := s.resolve(ctx, in.Conexao)
+			if err != nil {
+				return errResult(err.Error()), nil, nil
+			}
+			st, b, err := s.call(ctx, http.MethodPut, "/instances/"+inst.ID+"/name", map[string]any{"name": in.NovoNome})
+			return s.result(ctx, "renomear_conexao", inst.Name, st, b, err)
 		})
 
 	mcp.AddTool(srv, &mcp.Tool{Name: "alterar_proxy", Title: "Alterar proxy", Annotations: change,

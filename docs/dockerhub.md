@@ -21,7 +21,7 @@
 
 | Tag | Use |
 |---|---|
-| `1.1.0` | Fixed version, **recommended in production** |
+| `1.3.0` | Fixed version, **recommended in production** |
 | `latest` | Most recent release |
 
 What changed in each version: [CHANGELOG](https://github.com/inovaweb-oficial/inova-conecta-go/blob/main/CHANGELOG.md).
@@ -35,11 +35,14 @@ It is written in **Go** on top of [whatsmeow](https://github.com/tulir/whatsmeow
 | | |
 |---|---|
 | 🔌 **Connections** | QR code or pairing code, automatic reconnection, per-connection proxy |
-| 💬 **Sending** | Text, media, voice notes, stickers, polls, location, contact, buttons, carousel and Pix |
+| 💬 **Sending** | Text, media, voice notes, stickers, polls, location, contact, buttons, carousel, Pix and stories |
 | 📬 **Events** | Webhook and RabbitMQ, together or separately. If the destination is down, events wait in the database and arrive later, in order |
 | 🖥️ **Web panel** | Built in, in English and Brazilian Portuguese, with logs, diagnostics and an API explorer |
 | 🤖 **MCP server** | Let your AI operate and diagnose the service, with its own key |
 | 🔒 **Security** | IP blocking after wrong keys, encrypted connection keys, internal address protection (SSRF) |
+| 💚 **Number health** | Green, yellow or red per connection, compared with what is normal for that number |
+| 🔔 **Alerts** | Telegram, e-mail or webhook when a connection drops, logs out or is banned, and when a backup fails |
+| 💾 **Backup** | Automatic encrypted copy every day, S3 upload, restore and server move without new QR codes |
 | 📈 **Operations** | `/health`, Prometheus metrics and JSON logs |
 
 # Screenshots
@@ -117,7 +120,7 @@ services:
       start_period: 90s
 
   inova-conecta:
-    image: inovaweb/inova-conecta-go:1.1.0
+    image: inovaweb/inova-conecta-go:1.3.0
     restart: unless-stopped
     stop_grace_period: 30s
     depends_on:
@@ -133,10 +136,14 @@ services:
       GLOBAL_API_KEY: ${GLOBAL_API_KEY}
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY}
       TZ: America/Sao_Paulo
+    volumes:
+      # Automatic backups (panel, Backup tab)
+      - backups:/backups
 
 volumes:
   postgres_data:
   rabbitmq_data:
+  backups:
 ```
 
 **4.** Start it and check:
@@ -154,9 +161,9 @@ RabbitMQ is optional: without `AMQP_URL`, events go only over webhook. Put the t
 
 ```bash
 docker run -d --name inova-conecta-go --restart unless-stopped -p 8095:8095 \
-  --env-file .env \
+  --env-file .env -v inova_conecta_backups:/backups \
   -e DATABASE_URL="postgres://user:password@your-postgres:5432/conecta?sslmode=disable" \
-  inovaweb/inova-conecta-go:1.1.0
+  inovaweb/inova-conecta-go:1.3.0
 ```
 
 ## Send your first message
@@ -180,7 +187,6 @@ curl -X POST http://localhost:8095/send/text \
 | `QUEUE_MAX_LENGTH` | No | Message limit per RabbitMQ queue (`0` = no limit) |
 | `TRUSTED_PROXIES` | No | IP of the reverse proxy, so the service sees the real client IP |
 | `MCP_ENABLED` | No | Turns on the MCP server (default `false`) |
-| `HEARTBEAT_URL` | No | Anonymous heartbeat; `off` disables it |
 
 Full list: [API documentation, section 2](https://github.com/inovaweb-oficial/inova-conecta-go/blob/main/docs/api.md#2-configuration).
 
@@ -189,19 +195,22 @@ Use `openssl rand -hex 32` for passwords, not Base64: a `/` in the password brea
 # Going to production
 
 - Put **HTTPS** in front with a reverse proxy ([examples for Caddy, Nginx and Traefik](https://github.com/inovaweb-oficial/inova-conecta-go/blob/main/docs/production.md#https-with-a-reverse-proxy)).
-- **Back up PostgreSQL** every day. It holds the sessions: without it, every number must be paired again.
+- The **Backup** tab makes a copy every day. Turn on S3 there, or download it, to keep one **off the server**: without the database, every number must be paired again. Keep `TOKEN_ENCRYPTION_KEY` in a password vault.
+- Set up the **Alerts** tab to know when a connection drops.
 - Use a fixed tag instead of `latest`.
 - Turn on the internal address protection in the panel, **Security** tab.
 
 **To update:** change the tag in the `docker-compose.yml` and run `docker compose pull && docker compose up -d`. Connections come back on their own, without a new QR code.
 
+**Coming from 1.1.0:** also add the `backups` volume shown above; without it, recreating the container deletes the backups.
+
 # About the image
 
 - Small: Alpine base, about 65 MB compressed, with **ffmpeg** included for voice notes, stickers and video previews.
 - Runs as a **non-root** user (uid 10001).
-- Stores nothing in the container: all data lives in PostgreSQL.
+- All data lives in PostgreSQL. Only the automatic backups go to `/backups`: keep it on a volume.
 - Has a built-in health check.
-- **Privacy:** an anonymous hourly heartbeat sends only a random installation code, the version and, once, the contact email if you choose to provide it. No numbers or messages. Turn it off with `HEARTBEAT_URL=off`.
+- **Privacy:** an anonymous hourly heartbeat sends only a random installation code, the version and, once, the contact email if you choose to provide it. No numbers or messages. There is no setting to turn it off; if it fails, the service keeps working.
 
 # 🇧🇷 Em português
 

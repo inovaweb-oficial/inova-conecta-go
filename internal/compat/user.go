@@ -8,6 +8,7 @@ package compat
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -141,7 +142,12 @@ func (h *Handler) avatar(w http.ResponseWriter, r *http.Request, inst instances.
 	defer cancel()
 	pic, err := client.GetProfilePictureInfo(ctx, jid, &whatsmeow.GetProfilePictureParams{Preview: body.Preview})
 	if err != nil {
-		h.log.Error("falha ao buscar a foto do perfil", "erro", err)
+		// Foto escondida ou inexistente é o normal de muitos contatos, não uma falha.
+		if errors.Is(err, whatsmeow.ErrProfilePictureUnauthorized) || errors.Is(err, whatsmeow.ErrProfilePictureNotSet) {
+			h.log.Debug("contato sem foto visível", "instancia", inst.Name, "motivo", err)
+		} else {
+			h.log.Error("falha ao buscar a foto do perfil", "instancia", inst.Name, "erro", err)
+		}
 		fail(w, http.StatusInternalServerError, "internal error")
 		return
 	}

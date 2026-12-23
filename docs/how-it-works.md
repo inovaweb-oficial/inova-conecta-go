@@ -2,8 +2,8 @@
 
 **English** · **[Português (Brasil)](pt-BR/funcionamento.md)**
 
-Behavior inside: architecture, connection rules, statuses, keys, the LID + number rule and
-the project phases. The route and event reference is in [api.md](api.md); running it in
+Behavior inside: architecture, connection rules, statuses, keys, the LID + number rule, and
+how number health, alerts and backup work. The route and event reference is in [api.md](api.md); running it in
 production, in [production.md](production.md).
 
 ## Overview
@@ -82,19 +82,16 @@ Header `apikey: <key>` (or `Authorization: Bearer <key>`).
   `instanceToken` field, as other APIs of this kind do. It only works for that
   connection's `/instances/{id}/...` routes.
 
-## Phases
+## Health, alerts and backup
 
-| Phase | Status | Delivered |
-|---|---|---|
-| 0. Proof of concept | done | connect by QR, receive and send text |
-| 1. Session manager | done | many connections, session in Postgres, QR and code, reconnection, reconnect everything on start, QR limit, global key and per-connection key |
-| 2. Outgoing events | done | messages, receipts and connection status published to RabbitMQ and webhook without losing messages. **Full contract in [events.md](events.md)**. LID + number rule (below). Descriptive queue names `<company>.<connection>.<id>.<event>`, with company and connection name inside every event |
-| 3. Sending API | done | `/instance`, `/send/*` (including buttons and carousel), `/message`, `/user` routes in the market format: media, sticker, location, contact, reaction, edit, delete, mark as read, presence, number check, profile picture |
-| 4. Web panel | done | at `/painel/`, embedded in the binary: connections, QR/code, settings, events, proxy, logs, diagnostics, API Explorer and Reference; MCP server at `/mcp` for AI. The service does not store or show chat history: it only relays messages over webhook and RabbitMQ, and the consuming system keeps the conversations. Screens in [panel.md](panel.md) |
-| 5. Operations | done | production Docker Compose (service + Postgres + RabbitMQ), `/health`, Prometheus `/metrics`, JSON logs ([production.md](production.md)) |
-| 6. Maintenance | ongoing | routine to update whatsmeow (bump the version, test, publish) |
+- **Number health** (`internal/health`): computed every 5 minutes per connection and compared with what is normal for that
+  number. It stores only counts and a scrambled code of each contact, never the text.
+- **Alerts** (`internal/alerts`): Telegram, e-mail and webhook. What could not be sent waits in the database and is retried for
+  24 hours.
+- **Backup** (`internal/backup`): a copy of the whole database, encrypted with `TOKEN_ENCRYPTION_KEY`, in `BACKUP_DIR` and,
+  optionally, on S3. A restore swaps the database on start, before opening the connections.
 
-### LID + number rule in every event
+## LID + number rule in every event
 
 The same person can appear under two addresses: the **LID** (internal identifier, e.g.
 `10000000000001@lid`) and the **phone number** (e.g. `5511999999999@s.whatsapp.net`). Every

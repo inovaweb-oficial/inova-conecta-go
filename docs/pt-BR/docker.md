@@ -71,7 +71,7 @@ Se a VPS já tem Docker, pule este passo.
 apt-get install -y git             # Ubuntu/Debian
 git clone https://github.com/inovaweb-oficial/inova-conecta-go.git /opt/inova-conecta-go-src
 cd /opt/inova-conecta-go-src
-git checkout v1.1.0                # a versão que você quer instalar
+git checkout v1.3.0                # a versão que você quer instalar
 ```
 
 ## 5. Criar o arquivo de configuração (.env)
@@ -94,7 +94,6 @@ openssl rand -hex 32
 > Use `-hex`, e não `-base64`. As senhas do PostgreSQL e do RabbitMQ entram dentro de um
 > endereço de conexão, e o Base64 pode gerar uma `/`, que quebra esse endereço: o serviço não
 > sobe. Se criar a senha à mão, use só letras e números.
-> (O comentário do `.env.example` da `v1.1.0` ainda cita Base64: ignore.)
 
 Abra o arquivo (`nano .env`) e preencha **pelo menos**:
 
@@ -104,7 +103,7 @@ Abra o arquivo (`nano .env`) e preencha **pelo menos**:
 | `TOKEN_ENCRYPTION_KEY` | criptografa a chave de cada conexão no banco. **Nunca troque depois de usar** e guarde num cofre de senhas | (gerada) |
 | `POSTGRES_PASSWORD` | senha interna do banco | (gerada) |
 | `RABBITMQ_PASSWORD` | senha interna do RabbitMQ | (gerada) |
-| `VERSION` | versão instalada (vira o nome da imagem) | `1.1.0` |
+| `VERSION` | versão instalada (vira o nome da imagem) | `1.3.0` |
 
 Os outros campos já vêm com valores bons. Os mais comuns de mexer:
 
@@ -147,7 +146,7 @@ minuto e rode de novo). Depois:
 
 ```bash
 curl http://localhost:8095/health
-# {"database":"ok","panel":"index-....js","status":"ok","version":"1.1.0"}
+# {"database":"ok","panel":"index-....js","status":"ok","version":"1.3.0"}
 ```
 
 Para ver o que o serviço está fazendo:
@@ -255,9 +254,9 @@ O painel também mostra tudo isso: **Início** (resumo), **Logs** (ao vivo), **S
 ```bash
 cd /opt/inova-conecta-go-src
 git fetch --tags
-git checkout v1.1.0              # a versão nova
+git checkout v1.3.0              # a versão nova
 cd deploy
-nano .env                         # VERSION=1.1.0
+nano .env                         # VERSION=1.3.0
 docker compose up -d --build inova-conecta
 ```
 
@@ -265,10 +264,33 @@ Só o serviço é recriado; banco e RabbitMQ continuam. As conexões voltam sozi
 QR**, e o painel aberto se atualiza para a versão nova sozinho. Para voltar atrás, faça o
 mesmo com a versão anterior.
 
+### Da 1.1.0 para a 1.3.0
+
+- **Usando este repositório:** os comandos acima também trazem o `docker-compose.yml` novo (com o volume dos backups) e o
+  `rabbitmq.conf`. Para o RabbitMQ ler a configuração nova, rode também `docker compose restart rabbitmq` (uns 20 segundos).
+- **Usando o seu Compose com a imagem do Docker Hub:** além da versão, acrescente o volume dos backups. Sem ele, recriar o
+  contêiner apaga os backups:
+
+  ```yaml
+  services:
+    inova-conecta:
+      image: inovaweb/inova-conecta-go:1.3.0
+      volumes:
+        - backups:/backups
+  volumes:
+    backups:
+  ```
+
+- Nada é obrigatório no `.env`. Se sobrou uma linha `HEARTBEAT_URL`, pode apagar.
+- Os eventos novos `Story` e `ViewOnce` vêm desligados: ligue na seção **Eventos** da conexão se o seu sistema usar.
+
 ## 13. Backup
 
 O que importa está no banco: conexões e **chaves das sessões**. **Perder o banco =
 parear todos os números de novo.**
+
+A aba **Backup** do painel já faz um todo dia às 03:00. Para guardar também fora da VPS, ligue o S3 lá ou
+baixe o arquivo. Por comando:
 
 ```bash
 # backup (rode todo dia, por exemplo no cron, e copie para fora da VPS)
@@ -322,14 +344,14 @@ serviço:
 
 ```bash
 cd /opt/inova-conecta-go-src
-docker build --build-arg VERSION=1.1.0 -t inova-conecta-go:1.1.0 .
+docker build --build-arg VERSION=1.3.0 -t inova-conecta-go:1.3.0 .
 
 docker run -d --name inova_conecta_go --restart unless-stopped -p 8095:8095 \
   -e DATABASE_URL="postgres://usuario:senha@host-do-banco:5432/conecta?sslmode=disable" \
   -e GLOBAL_API_KEY="<chave gerada>" \
   -e TOKEN_ENCRYPTION_KEY="<chave gerada>" \
   -e AMQP_URL="amqp://usuario:senha@host-do-rabbit:5672/" \
-  inova-conecta-go:1.1.0
+  inova-conecta-go:1.3.0
 ```
 
 Sem `AMQP_URL`, os eventos vão só por webhook. A lista completa de variáveis está em

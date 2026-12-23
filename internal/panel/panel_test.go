@@ -6,6 +6,8 @@
 package panel
 
 import (
+	"compress/gzip"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -89,5 +91,46 @@ func TestPanelCacheAndBuildID(t *testing.T) {
 	}
 	if rec := get("/painel/assets/" + id); rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
 		t.Fatalf("asset: %d %q", rec.Code, rec.Header().Get("Cache-Control"))
+	}
+}
+
+// O painel vai comprimido para quem aceita, inteiro para quem não aceita, e
+// não é baixado de novo quando nada mudou (ETag).
+func TestPanelCompression(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(mux)
+	get := func(path string, h map[string]string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		for k, v := range h {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
+	}
+	for _, p := range []string{"/painel/", "/painel/openapi.json", "/painel/assets/" + BuildID()} {
+		plain := get(p, nil)
+		if plain.Code != http.StatusOK || plain.Header().Get("Content-Encoding") != "" {
+			t.Fatalf("%s sem gzip: %d %q", p, plain.Code, plain.Header().Get("Content-Encoding"))
+		}
+		small := get(p, map[string]string{"Accept-Encoding": "gzip, br"})
+		if small.Header().Get("Content-Encoding") != "gzip" || small.Header().Get("Content-Type") != plain.Header().Get("Content-Type") {
+			t.Fatalf("%s: cabeçalhos %v", p, small.Header())
+		}
+		zr, err := gzip.NewReader(small.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(zr)
+		if err != nil || string(got) != plain.Body.String() {
+			t.Fatalf("%s: conteúdo comprimido diferente do original (%v)", p, err)
+		}
+		again := get(p, map[string]string{"Accept-Encoding": "gzip", "If-None-Match": small.Header().Get("ETag")})
+		if again.Code != http.StatusNotModified || again.Body.Len() != 0 {
+			t.Fatalf("%s: %d com %d bytes, devia ser 304", p, again.Code, again.Body.Len())
+		}
+	}
+	if rec := get("/painel/assets/nao-existe.js", nil); rec.Code != http.StatusNotFound || strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
+		t.Fatalf("404 não pode ficar guardado: %d %q", rec.Code, rec.Header().Get("Cache-Control"))
 	}
 }

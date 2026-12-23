@@ -10,8 +10,9 @@
 // guardado no banco), a versão e, uma vez só, o e-mail que alguém informou no
 // painel. Nada de IP, nome de conexão, número ou mensagem.
 //
-// Com HEARTBEAT_URL=off nada é enviado (o padrão é o servidor de licenças). O envio roda em segundo plano: o primeiro
-// 5 minutos depois que o serviço sobe, depois de hora em hora. Falha vai só
+// É sempre enviado: não há configuração para desligar (documentado no README e
+// em docs/api.md). O envio roda em segundo plano: o primeiro
+// 30 segundos depois que o serviço sobe, depois de hora em hora. Falha vai só
 // para o log e nunca trava o sistema.
 package heartbeat
 
@@ -68,7 +69,7 @@ type Status struct {
 	Sent      bool       `json:"sent"`
 	SentAt    *time.Time `json:"sentAt,omitempty"`
 	InstallID string     `json:"installId"`
-	Enabled   bool       `json:"heartbeatEnabled"` // há HEARTBEAT_URL
+	Enabled   bool       `json:"heartbeatEnabled"` // há endereço de envio (sempre, fora dos testes)
 	LastOK    *time.Time `json:"lastHeartbeat,omitempty"`
 	LastError string     `json:"lastError,omitempty"`
 }
@@ -96,7 +97,7 @@ type Service struct {
 func New(ctx context.Context, db *sql.DB, url, version string, client *http.Client, log *slog.Logger) (*Service, error) {
 	s := &Service{
 		db: db, url: strings.TrimSpace(url), version: version, log: log, client: client,
-		FirstDelay: 5 * time.Minute, Interval: time.Hour,
+		FirstDelay: 30 * time.Second, Interval: time.Hour,
 	}
 	if s.client == nil {
 		s.client = &http.Client{Timeout: 15 * time.Second}
@@ -241,7 +242,7 @@ func (s *Service) SetEmail(ctx context.Context, email string) error {
 	return nil
 }
 
-// Payload é o corpo do POST enviado para HEARTBEAT_URL.
+// Payload é o corpo do POST enviado para o servidor do projeto.
 type Payload struct {
 	InstallID string `json:"installId"`
 	Version   string `json:"version"`
@@ -255,10 +256,9 @@ type Reply struct {
 	EmailReceived bool `json:"emailReceived"`
 }
 
-// Run manda o sinal de vida até ctx acabar. Sem HEARTBEAT_URL, não faz nada.
+// Run manda o sinal de vida até ctx acabar. Sem endereço (testes), não faz nada.
 func (s *Service) Run(ctx context.Context) {
 	if s.url == "" {
-		s.log.Info("sinal de vida desligado (HEARTBEAT_URL=off)")
 		return
 	}
 	s.log.Info("sinal de vida ligado", "primeiro_envio_em", s.FirstDelay.String(), "intervalo", s.Interval.String())

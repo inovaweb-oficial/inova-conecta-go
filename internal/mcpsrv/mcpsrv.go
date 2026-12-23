@@ -103,7 +103,7 @@ func (s *Server) enabled(next http.Handler) http.Handler {
 		if !s.opts.Flags.MCPEnabled() {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusServiceUnavailable)
-			_, _ = w.Write([]byte(`{"error":"o MCP está desligado neste servidor (ligue no painel, na aba MCP)"}`))
+			_, _ = w.Write([]byte(`{"error":"o MCP está desligado neste servidor (ligue no painel, na aba Servidor)"}`))
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -233,7 +233,7 @@ func mask(v any) any {
 	case map[string]any:
 		for k, val := range t {
 			lk := strings.ToLower(k)
-			if lk == "token" || lk == "instancetoken" || lk == "apikey" || lk == "password" {
+			if lk == "token" || lk == "instancetoken" || lk == "apikey" || lk == "password" || lk == "accesskey" {
 				t[k] = "***"
 				continue
 			}
@@ -361,7 +361,8 @@ const instructions = `Servidor MCP do Inova Conecta Go: conexões de WhatsApp (a
 Para investigar um problema de conexão, comece por diagnosticar_conexao (checklist com o que fazer), depois ver_logs e ver_historico.
 Status: connected (no ar), qr (esperando QR), reconnecting (caiu e está voltando), disconnected (parada), logged_out (saiu pelo celular: precisa parear de novo), qr_expired (4 QR sem leitura: pedir conectar de novo).
 Servidor (só com a chave do MCP): ver_recursos (CPU, memória, disco), ver_filas_rabbitmq (tamanho, consumidores, mensagens paradas), ver_configuracoes_servidor / alterar_configuracoes_servidor (ex.: limite das filas), ver_auditoria_mcp (tudo o que a IA fez).
-Ações destrutivas (gerar_nova_chave, sair_do_aparelho, apagar_conexao, esvaziar_fila, reiniciar_servico) pedem um código de confirmação: mostre o resumo ao usuário NA CONVERSA e só chame de novo com o código depois da autorização dele (não existe passo no painel).
+Risco de bloqueio: ver_saude_numero (verde, amarelo ou vermelho, com o que fazer). Alertas: ver_alertas, alterar_alertas, testar_alerta. Backup: listar_backups, fazer_backup, alterar_backup; baixar, restaurar e mudar de servidor só no painel, aba Backup.
+Ações que pedem autorização (gerar_nova_chave, sair_do_aparelho, apagar_conexao, esvaziar_fila, reiniciar_servico, postar_story, apagar_story, apagar_backup, retomar_conexoes) exigem um código de confirmação: mostre o resumo ao usuário NA CONVERSA e só chame de novo com o código depois da autorização dele (não existe passo no painel).
 Fila cheia quase sempre é consumidor parado (consumers 0): avise o usuário antes de sugerir esvaziar.
 Nunca invente números de telefone para mensagem de teste: peça ao usuário.`
 

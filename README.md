@@ -6,7 +6,7 @@
 
 <br>
 
-[![Version](https://img.shields.io/badge/version-1.1.0-10b981?style=for-the-badge)](https://github.com/inovaweb-oficial/inova-conecta-go/releases)
+[![Version](https://img.shields.io/badge/version-1.3.0-10b981?style=for-the-badge)](https://github.com/inovaweb-oficial/inova-conecta-go/releases)
 [![License GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-0f766e?style=for-the-badge)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8?style=for-the-badge&logo=go&logoColor=white)](go.mod)
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docs/docker.md)
@@ -49,25 +49,35 @@ The project is free and open source, under the **GPL-3.0** license.
 - **Automatic reconnection** with growing backoff, and **all connections resumed** when the service starts.
 - **Per-connection proxy** (HTTP, HTTPS and SOCKS5).
 - **Automatic protocol version update**: if the server rejects the version, the service fetches the current one and reconnects without asking for a new QR.
+- **Rename** a connection without disconnecting it.
 - **Smart presence**: the account stays offline by default so **the owner's phone keeps receiving notifications**, and only shows "typing" when your system asks for it.
 
 ### Sending
 - Text, image, video, document, **voice notes** (converted to ogg/opus), **stickers** (animated too), location, contact, poll and link with preview.
+- **Stories (Status)**: text on a colored background, photo, video or audio, with the views reported.
 - **Buttons**, **carousel** and **Pix** in the format the server accepts today.
 - Reply with a **full quote**, react, **edit**, delete, mark as read and mention everyone in a group.
 - **Disappearing messages** respected: the chat timer is learned and applied to what you send.
 - Brazilian numbers **with or without the 9th digit**.
+- **Read the WhatsApp Business catalog** of the connected account.
 
 ### Events
 - **Webhook** and **RabbitMQ**, together or separately, with readable queue names: `<company>.<connection>.<id>.<event>`.
 - **No event is lost**: if the destination is down, the event waits in the database and is delivered later, **in order**.
 - Every person comes with **phone number and LID** (`identity`), already resolved.
 - **Configuration changed notice** (`InstanceUpdated`): your system is always up to date, even when someone changes something in the panel.
+- **Stories posted from the phone** and **view-once message notices**, optional.
 - **Per-queue message limit** for RabbitMQ, set in the panel: if the consumer stops, each queue keeps at most N messages and drops only the oldest ones. The panel warns when a queue reaches the limit.
 
 ### Chat history import
 - Brings the **history of a period** when pairing, only over webhook, in batches, with **cancellation** at any time.
 - At the end, it fills in the contacts' **address book name** and **phone number**.
+
+### Health, alerts and backup
+- **Number health**: green, yellow or red per connection, from deliveries, new contacts, replies and pace, compared with what is normal **for that number**, with the reasons and what to do. It never holds a message.
+- **Alerts** by Telegram, e-mail or webhook when a connection drops and does not come back, logs out or is banned, when a number's health gets worse and when a backup fails.
+- **Backup**: automatic encrypted copy every day without stopping the connections, restore, and optional upload to any S3-compatible storage.
+- **Move to another server without scanning the QRs again.**
 
 ### Panel, AI and operations
 - **Embedded web panel** at `/painel/`: connections, QR on screen, explained events, logs, diagnostics, API **Reference** and an **Explorer** to try the routes.
@@ -134,6 +144,7 @@ docker run -d --name inova-conecta-go --restart unless-stopped -p 8095:8095 \
   -e DATABASE_URL="postgres://user:password@your-postgres:5432/conecta?sslmode=disable" \
   -e GLOBAL_API_KEY="$(openssl rand -hex 32)" \
   -e TOKEN_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
+  -v inova_conecta_backups:/backups \
   inovaweb/inova-conecta-go:latest
 ```
 
@@ -142,7 +153,7 @@ Or use it in Docker Compose, in place of `build:`:
 ```yaml
 services:
   inova-conecta:
-    image: inovaweb/inova-conecta-go:latest   # or a fixed version, e.g. :1.1.0
+    image: inovaweb/inova-conecta-go:latest   # or a fixed version, e.g. :1.3.0
     restart: unless-stopped
     ports:
       - "8095:8095"
@@ -151,6 +162,10 @@ services:
       GLOBAL_API_KEY: ${GLOBAL_API_KEY}             # at least 32 characters
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY}
       AMQP_URL: amqp://user:password@rabbitmq:5672/ # optional
+    volumes:
+      - backups:/backups                            # automatic backups
+volumes:
+  backups:
 ```
 
 Then open `http://localhost:8095/painel/`. Keep the `GLOBAL_API_KEY` and the `TOKEN_ENCRYPTION_KEY` saved: the encryption key can't change after the first start. In production, pin a version tag instead of `latest`. All variables are in [Configuration](#configuration).
@@ -218,7 +233,7 @@ Main variables (the full list and default values are in [docs/api.md, section 2]
 | `TRUSTED_PROXIES` | IP of the reverse proxy in front (HAProxy, Nginx, Caddy), so the service sees each client's real IP |
 | `OUTBOUND_PROTECTION` | Initial state of the internal address protection (SSRF): `false` by default; turn it on in the panel, **Security** tab (recommended in production) |
 | `OUTBOUND_ALLOW_NETWORKS` | Initial list of internal networks the service may call when the protection is on (e.g. a webhook on the same network); later changed in the panel |
-| `HEARTBEAT_URL` | Receiver of the anonymous heartbeat (installation code, version and the optional contact email). Default: the project license server; `off` = nothing is sent |
+| `BACKUP_DIR` | Backup folder (default `/backups` in the image; keep it on a volume) |
 | `CORS_ORIGINS`, `METRICS_KEY`, `LOG_LEVEL`, `LOG_FORMAT` | Browser origins, `/metrics` key and logs |
 
 **Access keys:** header `apikey: <key>` (or `Authorization: Bearer <key>`). The **global key** opens everything except MCP; a **connection key** opens only that connection; MCP uses its own **MCP key**, generated in the panel. Too many wrong keys block the IP for a while (`429`). Everything about keys, blocking, HTTPS and troubleshooting is in the **[security guide](docs/security.md)**.
@@ -234,6 +249,10 @@ Main variables (the full list and default values are in [docs/api.md, section 2]
 | `POST /instances/{id}/disconnect` · `POST /instances/{id}/logout` | Stop or log out of the device |
 | `POST /send/text` · `/send/media` · `/send/sticker` · `/send/location` · `/send/contact` · `/send/poll` · `/send/link` | Sending |
 | `POST /send/button` · `/send/carousel` | Buttons, carousel and Pix |
+| `POST /send/story` | Story (Status): text, photo, video or audio |
+| `GET /instances/{id}/health` | Number health |
+| `GET /instances/{id}/catalog` | WhatsApp Business catalog |
+| `/server/alerts` · `/server/backups` | Alerts and backups |
 | `POST /message/react` · `/edit` · `/delete` · `/markread` · `/presence` | Message actions |
 | `POST /user/check` · `/user/avatar` · `GET /user/contacts` | Number exists, profile picture and contacts |
 | `GET /instances/{id}/diagnostics` · `GET /logs` · `GET /metrics` | Diagnostics, logs and metrics |
@@ -253,6 +272,9 @@ inova-conecta-go/
 │   ├── outbound/           # event delivery (webhook, RabbitMQ, outbox)
 │   ├── instances/          # connection records in Postgres
 │   ├── media/              # media, ffmpeg and downloads
+│   ├── health/             # number health
+│   ├── alerts/             # alerts by Telegram, e-mail and webhook
+│   ├── backup/             # encrypted backups, restore and S3
 │   ├── mcpsrv/             # MCP server
 │   ├── panel/              # compiled, embedded web panel
 │   └── ...                 # config, database, metrics, secret, logbuf
@@ -261,7 +283,7 @@ inova-conecta-go/
 └── docs/                   # API, events, panel, production, how it works (pt-BR in docs/pt-BR)
 ```
 
-How the service works inside (connection rules, statuses, LID + number, project history): [docs/how-it-works.md](docs/how-it-works.md).
+How the service works inside (connection rules, statuses, LID + number, number health, alerts and backup): [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Technologies
 
@@ -295,7 +317,7 @@ All contributions are made under the project's GPL-3.0 license.
 - MCP has its own key, separate from the global key, which can be revoked without restarting.
 - Too many wrong keys block the IP for a while (configurable in the panel, **Security** tab, with an unblock button).
 - The global key needs at least 32 characters; unexpected errors never expose internal details; the panel is served with security headers.
-- **Privacy:** the first panel visit asks for an **optional** email for project news (with **Skip**). An anonymous heartbeat goes out every hour to the project license server (turn it off with `HEARTBEAT_URL=off`) with only a random installation code, the version and, once, that email; no IP field, numbers or messages. Details and the receiver format in [docs/api.md](docs/api.md#welcome-screen-contact-email-and-heartbeat).
+- **Privacy:** the first panel visit asks for an **optional** email for project news (with **Skip**). An anonymous heartbeat goes out every hour to the project license server with only a random installation code, the version and, once, that email; no IP field, numbers or messages. There is no setting to turn it off; if it fails, the service keeps working and tries again on the next one. Details and the receiver format in [docs/api.md](docs/api.md#welcome-screen-contact-email-and-heartbeat).
 - For HTTPS, put a reverse proxy in front: see [production.md](docs/production.md#https-with-a-reverse-proxy).
 - Full guide, with a production checklist and troubleshooting: **[docs/security.md](docs/security.md)**. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
@@ -332,7 +354,7 @@ are especially welcome to sponsor.
 
 The **Inova Conecta Go** name, the **InovaWeb** name and the logos are **not** licensed. Under the additional terms of the GPL-3.0 (section 7), described in [NOTICE](NOTICE):
 
-- the credit **"© 2026 InovaWeb · Desenvolvido por InovaWeb"** ("Developed by InovaWeb") shown in the panel footer and on the sign-in screen must stay **visible and legible** in any copy or modified version that has a user interface;
+- the credit **"© 2027 InovaWeb · Desenvolvido por InovaWeb"** ("Developed by InovaWeb") shown in the panel footer and on the sign-in screen must stay **visible and legible** in any copy or modified version that has a user interface;
 - modified versions must say they were modified, must not present themselves as the official Inova Conecta Go and, if distributed, must use **a different name and logo**.
 
 ## License

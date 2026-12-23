@@ -45,6 +45,7 @@ export type Instance = {
   connected: boolean;
   loggedIn: boolean;
   profileName?: string;
+  health?: HealthLevel;
 };
 
 const STORE = "inova-conecta-painel";
@@ -67,13 +68,21 @@ let session: Session | null = (() => {
   }
 })();
 
+// Última resposta das consultas que abrem as páginas. Fica só na memória da aba
+// (some ao sair): a página abre com ela na hora e se atualiza em seguida.
+const REMEMBER = new Set(["/instances", "/server/status", "/server/settings", "/server/security", "/server/backups", "/server/alerts"]);
+const last = new Map<string, unknown>();
+export const peek = <T,>(path: string): T | null => (last.get(path) as T) ?? null;
+
 export const auth = {
   get: () => session,
   set(s: Session) {
+    last.clear();
     session = s;
     sessionStorage.setItem(STORE, JSON.stringify(s));
   },
   clear() {
+    last.clear();
     session = null;
     sessionStorage.removeItem(STORE);
   },
@@ -82,6 +91,7 @@ export const auth = {
 /** request chama a API com a chave global (ou a chave informada). */
 export async function request<T = unknown>(method: string, path: string, body?: unknown, key?: string): Promise<T> {
   if (!session) throw new ApiError(tr("sem sessão", "no session"), 401);
+  const from = session;
   // Accept-Language: o servidor responde o diagnóstico e os erros no idioma do painel.
   const headers: Record<string, string> = { apikey: key ?? session.key, "Accept-Language": getLang() };
   const isForm = body instanceof FormData;
@@ -101,6 +111,8 @@ export async function request<T = unknown>(method: string, path: string, body?: 
     data = text;
   }
   if (!res.ok) throw new ApiError((data && data.error) || tr(`erro ${res.status}`, `error ${res.status}`), res.status);
+  // Resposta de uma sessão que já saiu não é guardada.
+  if (method === "GET" && key === undefined && from === session && REMEMBER.has(path)) last.set(path, data);
   return data as T;
 }
 
@@ -183,6 +195,72 @@ export type QueueLimit = {
 };
 export type WebhookResult = { ok: boolean; status?: number; ms: number; error?: string; response?: string };
 
+// Backups do banco (aba Backup).
+export type BackupItem = { name: string; kind: "auto" | "manual" | "mudanca" | "antes-restaurar"; createdAt: string; size: number; local: boolean; remote: boolean };
+export type BackupSettings = {
+  enabled: boolean; time: string; daily: number; weekly: number;
+  s3: { enabled: boolean; endpoint: string; region: string; bucket: string; folder: string; accessKey: string; hasSecret: boolean };
+};
+type BackupManifest = { createdAt: string; version: string; connections: number; paired: number };
+export type BackupStatus = {
+  settings: BackupSettings; items: BackupItem[]; s3Error?: string; persistent: boolean; timezone: string; paused: boolean;
+  last?: { at: string; name?: string; ok: boolean; error?: string; s3Error?: string };
+  restored?: { at: string; ok: boolean; error?: string; backup: BackupManifest };
+};
+export type BackupPreview = { backup: BackupManifest; currentConnections: number };
+
+// Saúde do número (internal/health).
+export type HealthLevel = "" | "learning" | "green" | "yellow" | "red";
+export type NumberHealth = {
+  level: HealthLevel; since?: string; learningUntil?: string; checkedAt?: string; newConnection: boolean;
+  signals: { id: string; level: HealthLevel; value: number; normal?: number; text: string; hint: string }[];
+  numbers: { sent: number; undelivered: number; normalUndelivered: number; newContacts: number; normalNewContacts: number; called: number; replied: number; sameText: number; perMinute: number };
+  days: { day: string; sent: number; undelivered: number; newContacts: number; replied: number }[];
+};
+export function healthOf(level?: string) {
+  switch (level) {
+    case "green": return { label: tr("Saúde do número: boa", "Number health: good"), dot: "bg-success", icon: "text-success", box: "border-success/30 bg-success/10 text-success" };
+    case "yellow": return { label: tr("Saúde do número: atenção", "Number health: attention"), dot: "bg-warning", icon: "text-warning", box: "border-warning/30 bg-warning/10 text-warning" };
+    case "red": return { label: tr("Saúde do número: risco alto", "Number health: high risk"), dot: "bg-danger", icon: "text-danger", box: "border-danger/30 bg-danger/10 text-danger" };
+  }
+  return { label: tr("Conhecendo o número", "Getting to know the number"), dot: "bg-muted-foreground", icon: "text-muted-foreground/60", box: "border-border bg-muted text-muted-foreground" };
+}
+
+// Alertas (aba Alertas).
+export type AlertChannel = "telegram" | "webhook" | "email";
+export type AlertSettings = {
+  serverName: string; waitMinutes: number; recovered: boolean; backups: boolean; health: boolean; lang: string; muted: string[];
+  telegram: { enabled: boolean; chatId: string; hasToken: boolean };
+  webhook: { enabled: boolean; url: string };
+  email: { enabled: boolean; host: string; port: number; security: "tls" | "starttls" | "none"; user: string; from: string; to: string[]; hasPassword: boolean };
+};
+export type AlertStatus = { settings: AlertSettings; last: Partial<Record<AlertChannel, { at: string; ok: boolean; error?: string }>>; pending: number };
+export type TelegramChat = { id: string; title: string; type: string };
+type AlertBody = AlertSettings & { telegramToken: string; emailPassword: string };
+
+async function stageRestore(source: File | string, key: string): Promise<BackupPreview> {
+  if (!session) throw new ApiError(tr("sem sessão", "no session"), 401);
+  const saved = typeof source === "string";
+  const res = await fetch(session.url + "/server/backups/restore", {
+    method: "POST", cache: "no-store",
+    headers: { apikey: session.key, "Accept-Language": getLang(), "Content-Type": saved ? "application/json" : "application/octet-stream", ...(key ? { "X-Backup-Key": key } : {}) },
+    body: saved ? JSON.stringify({ name: source }) : source,
+  });
+  const data = await res.json().catch(() => null);
+  if (res.status === 413 && !data) throw new ApiError(tr("O proxy (nginx) recusou o tamanho do arquivo: aumente o client_max_body_size.", "The proxy (nginx) refused the file size: raise client_max_body_size."), 413);
+  if (!res.ok) throw new ApiError((data && data.error) || tr(`erro ${res.status}`, `error ${res.status}`), res.status);
+  return data;
+}
+
+async function downloadBackup(name: string) {
+  const url = await blobURL("/server/backups/" + encodeURIComponent(name));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 const qs = (o: Record<string, string | number | undefined>) =>
   Object.entries(o).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join("&");
 
@@ -194,6 +272,7 @@ export const api = {
   get: (id: string) => request<Instance>("GET", `/instances/${id}`),
   create: (body: Record<string, unknown>) => request<{ instance: Instance; token: string }>("POST", "/instances", body),
   remove: (id: string) => request("DELETE", `/instances/${id}`),
+  rename: (id: string, name: string) => request<Instance>("PUT", `/instances/${id}/name`, { name }),
   settings: (id: string, body: Record<string, unknown>) => request<Instance>("PUT", `/instances/${id}/settings`, body),
   proxy: (id: string, body: Partial<Proxy>) => request<Instance>("PUT", `/instances/${id}/proxy`, body),
   token: (id: string) => request<{ token: string }>("GET", `/instances/${id}/token`).then((r) => r.token),
@@ -206,9 +285,23 @@ export const api = {
   reconnect: (id: string) => request<Instance>("POST", `/instances/${id}/reconnect`),
   webhookTest: (id: string) => request<WebhookResult>("POST", `/instances/${id}/webhook/test`),
   diagnostics: (id: string) => request<Diagnostics>("GET", `/instances/${id}/diagnostics`),
+  health: (id: string) => request<NumberHealth>("GET", `/instances/${id}/health`),
   history: (id: string, limit = 50) => request<HistoryEvent[]>("GET", `/instances/${id}/history?limit=${limit}`),
   logs: (f: { instance?: string; level?: string; q?: string; since?: string; limit?: number }) => request<LogEntry[]>("GET", "/logs?" + qs(f)),
   serverStatus: () => request<ServerStatus>("GET", "/server/status"),
+  backups: (withS3 = false) => request<BackupStatus>("GET", "/server/backups" + (withS3 ? "?s3=1" : "")),
+  createBackup: (move: boolean) => request<BackupItem>("POST", "/server/backups", { move }),
+  saveBackupSettings: (body: BackupSettings & { s3SecretKey: string }) => request<BackupStatus>("PUT", "/server/backups/settings", body),
+  deleteBackup: (name: string) => request("DELETE", `/server/backups/${encodeURIComponent(name)}`),
+  downloadBackup,
+  stageRestore,
+  cancelRestore: () => request("DELETE", "/server/backups/restore"),
+  confirmRestore: () => request("POST", "/server/backups/restore/confirm"),
+  resumeConnections: () => request("POST", "/server/connections/resume"),
+  alerts: () => request<AlertStatus>("GET", "/server/alerts"),
+  saveAlerts: (body: AlertBody) => request<AlertStatus>("PUT", "/server/alerts", body),
+  testAlert: (body: AlertBody & { channel: AlertChannel }) => request("POST", "/server/alerts/test", body),
+  telegramChats: (telegramToken: string) => request<TelegramChat[]>("POST", "/server/alerts/telegram/chats", { telegramToken }),
   outbox: () => request<PendingDest[]>("GET", "/outbox"),
 };
 
@@ -244,7 +337,7 @@ export function statusOf(i: Instance) {
 export const EVENTS = (): [string, string, string][] => [
   ["MESSAGE", tr("Mensagens recebidas", "Received messages"), tr("Toda mensagem que chega (texto, foto, áudio...) e as que você manda pelo celular ou pelo WhatsApp Web. Também avisa edição, apagada e reação.", "Every incoming message (text, photo, audio...) and the ones you send from the phone or the web app. Also reports edits, deletes and reactions.")],
   ["SEND_MESSAGE", tr("Enviadas pela API", "Sent by the API"), tr("Cópia de cada mensagem enviada por esta API, com o código dela.", "A copy of every message sent through this API, with its ID.")],
-  ["READ_RECEIPT", tr("Recibos", "Receipts"), tr("Os tiques: entregue (✓✓) e lida (✓✓ azul), e áudio ouvido.", "The ticks: delivered (✓✓), read (blue ✓✓) and audio played.")],
+  ["READ_RECEIPT", tr("Recibos", "Receipts"), tr("Os tiques: entregue (✓✓) e lida (✓✓ azul).", "The ticks: delivered (✓✓) and read (blue ✓✓).")],
   ["CONNECTION", tr("Conexão", "Connection"), tr("Conectou, caiu, reconectando, saiu pelo celular ou foi bloqueada pelo WhatsApp.", "Connected, dropped, reconnecting, logged out from the phone or banned by the server.")],
   ["QRCODE", "QR code", tr("Cada QR novo para ler no celular, QR expirado e pareamento feito.", "Each new QR to scan on the phone, QR expired and pairing done.")],
   ["PICTURE", tr("Foto de perfil", "Profile picture"), tr("Um contato ou grupo trocou ou tirou a foto.", "A contact or group changed or removed its picture.")],
@@ -256,4 +349,6 @@ export const EVENTS = (): [string, string, string][] => [
   ["LABEL", tr("Etiquetas", "Labels"), tr("Etiquetas do WhatsApp Business criadas, editadas ou postas numa conversa.", "Business labels created, edited or applied to a chat.")],
   ["NEWSLETTER", tr("Canais", "Channels"), tr("A conta entrou ou saiu de um canal do WhatsApp.", "The account joined or left a channel.")],
   ["BUTTON_CLICK", tr("Clique em botão", "Button click"), tr("O cliente tocou num botão ou escolheu um item de lista que você mandou.", "The customer tapped a button or picked a list item you sent.")],
+  ["STORY", tr("Seus stories", "Your stories"), tr("Um story que você postou ou apagou pelo celular. Os dos contatos não entram aqui.", "A story you posted or deleted from the phone. Your contacts' stories are not included.")],
+  ["VIEW_ONCE", tr("Visualização única", "View once"), tr("Aviso de que chegou uma mensagem de visualização única. O conteúdo não vem: só abre no celular.", "Notice that a view-once message arrived. The content is not included: it only opens on the phone.")],
 ];

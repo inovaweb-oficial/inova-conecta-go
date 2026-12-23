@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { useLive } from "@/lib/live";
 import { AlertTriangle, ArrowRight, BookOpen, PlugZap, QrCode, Server, Smartphone, TerminalSquare, Wifi } from "lucide-react";
-import { api, ApiError, isOnline, numberOf, statusOf, type Instance, type ServerStatus } from "@/lib/api";
+import { api, ApiError, isOnline, numberOf, peek, statusOf, type Instance, type ServerStatus } from "@/lib/api";
 import { Badge, Button, Panel } from "@/components/ui";
 import { MagicCard } from "@/components/magicui/magic-card";
 import { NumberTicker } from "@/components/magicui/number-ticker";
@@ -15,8 +15,8 @@ import type { Page } from "@/App";
 import { fmtNumber, tr } from "@/lib/i18n";
 
 export default function Dashboard({ go, onUnauthorized }: { go: (p: Page) => void; onUnauthorized: () => void }) {
-  const [list, setList] = useState<Instance[] | null>(null);
-  const [server, setServer] = useState<ServerStatus | null>(null);
+  const [list, setList] = useState<Instance[] | null>(() => peek("/instances"));
+  const [server, setServer] = useState<ServerStatus | null>(() => peek("/server/status"));
   const [tick, setTick] = useState(0);
   useLive(() => setTick((t) => t + 1)); // mudança numa conexão: recarrega na hora
 
@@ -52,7 +52,7 @@ export default function Dashboard({ go, onUnauthorized }: { go: (p: Page) => voi
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((s, i) => (
-          <BlurFade key={s.label} delay={0.05 * i} inView>
+          <BlurFade key={s.label} delay={0.02 * i} inView>
             <MagicCard className="rounded-2xl" gradientFrom="#8b5cf6" gradientTo="#3b82f6" gradientColor="rgba(139,92,246,0.08)">
               <div className="flex items-center justify-between p-5">
                 <div>
@@ -82,7 +82,7 @@ export default function Dashboard({ go, onUnauthorized }: { go: (p: Page) => voi
       )}
 
       {server && (
-        <BlurFade delay={0.12} inView>
+        <BlurFade delay={0.04} inView>
           <Panel className="flex flex-wrap items-center gap-x-8 gap-y-3 px-5 py-4 text-sm">
             <span className="flex items-center gap-2 font-bold"><Server className="size-4 text-primary" />{tr("Servidor", "Server")}</span>
             <Stat label={tr("Versão", "Version")} value={server.version} />
@@ -101,7 +101,7 @@ export default function Dashboard({ go, onUnauthorized }: { go: (p: Page) => voi
       )}
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <BlurFade className="lg:col-span-2" delay={0.15} inView>
+        <BlurFade className="lg:col-span-2" delay={0.06} inView>
           <Panel className="p-5">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-lg font-bold">{tr("Conexões", "Connections")}</h2>
@@ -130,7 +130,7 @@ export default function Dashboard({ go, onUnauthorized }: { go: (p: Page) => voi
           </Panel>
         </BlurFade>
 
-        <BlurFade delay={0.2} inView>
+        <BlurFade delay={0.08} inView>
           <Panel className="space-y-3 p-5">
             <h2 className="text-lg font-bold">{tr("Atalhos", "Shortcuts")}</h2>
             {[

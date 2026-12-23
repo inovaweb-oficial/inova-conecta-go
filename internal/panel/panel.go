@@ -8,12 +8,18 @@
 package panel
 
 import (
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
 	"embed"
-	"io/fs"
+	"encoding/hex"
+	"mime"
 	"net/http"
+	"path"
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 )
 
 //go:embed web
@@ -58,10 +64,85 @@ func setSecurityHeaders(h http.Header) {
 	h.Set("Content-Security-Policy", contentSecurityPolicy)
 }
 
+// asset é um arquivo do painel pronto para enviar: o original, a versão gzip
+// (só textos: js, css, html, json, svg) e a etiqueta (ETag) do conteúdo.
+type asset struct {
+	plain, gz []byte
+	mime, tag string
+}
+
+var assets sync.Map // caminho -> *asset (preparado no primeiro pedido)
+
+func loadAsset(name string) *asset {
+	if a, ok := assets.Load(name); ok {
+		return a.(*asset)
+	}
+	b, err := files.ReadFile("web/" + name)
+	if err != nil {
+		return nil
+	}
+	sum := sha256.Sum256(b)
+	a := &asset{plain: b, mime: contentType(name), tag: hex.EncodeToString(sum[:8])}
+	switch path.Ext(name) {
+	case ".js", ".css", ".html", ".json", ".svg":
+		var buf bytes.Buffer
+		zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+		_, _ = zw.Write(b)
+		_ = zw.Close()
+		if buf.Len() < len(b) {
+			a.gz = buf.Bytes()
+		}
+	}
+	got, _ := assets.LoadOrStore(name, a)
+	return got.(*asset)
+}
+
+// contentType não depende do sistema: no Windows, o registro pode dizer que
+// .js é text/plain e o navegador recusa o painel (nosniff).
+func contentType(name string) string {
+	switch path.Ext(name) {
+	case ".js":
+		return "text/javascript; charset=utf-8"
+	case ".css":
+		return "text/css; charset=utf-8"
+	case ".html":
+		return "text/html; charset=utf-8"
+	case ".json":
+		return "application/json"
+	case ".svg":
+		return "image/svg+xml"
+	}
+	if t := mime.TypeByExtension(path.Ext(name)); t != "" {
+		return t
+	}
+	return "application/octet-stream"
+}
+
+// serveAsset manda o arquivo comprimido quando o navegador aceita. Sem mudança
+// desde a última vez (ETag), responde 304 sem mandar nada.
+func serveAsset(w http.ResponseWriter, r *http.Request, name string) {
+	a := loadAsset(name)
+	if a == nil {
+		w.Header().Del("Cache-Control") // um 404 não pode ficar guardado por 1 ano
+		http.NotFound(w, r)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", a.mime)
+	body, tag := a.plain, a.tag
+	if a.gz != nil {
+		h.Set("Vary", "Accept-Encoding")
+		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			h.Set("Content-Encoding", "gzip")
+			body, tag = a.gz, a.tag+"-gz"
+		}
+	}
+	h.Set("ETag", `"`+tag+`"`)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
+}
+
 // Register publica o painel em /painel/ e manda a raiz do servidor para ele.
 func Register(mux *http.ServeMux) {
-	sub, _ := fs.Sub(files, "web")
-	static := http.StripPrefix("/painel/", http.FileServerFS(sub))
 	mux.Handle("GET /painel/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Cache:
 		//   - arquivos de assets/ têm o hash no nome: guardados por 1 ano (nunca mudam);
@@ -78,7 +159,10 @@ func Register(mux *http.ServeMux) {
 			w.Header().Set("Cache-Control", "no-cache")
 		}
 		setSecurityHeaders(w.Header())
-		static.ServeHTTP(w, r)
+		if p == "" {
+			p = "index.html"
+		}
+		serveAsset(w, r, p)
 	}))
 	mux.Handle("GET /painel", http.RedirectHandler("/painel/", http.StatusFound))
 	mux.Handle("GET /{$}", http.RedirectHandler("/painel/", http.StatusFound))

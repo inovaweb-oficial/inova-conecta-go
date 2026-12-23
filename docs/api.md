@@ -2,7 +2,7 @@
 
 **English** · **[Português (Brasil)](pt-BR/api.md)**
 
-> Version **1.1.0** · license **GPL-3.0-only** with additional terms (see `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES.md`).
+> Version **1.3.0** · license **GPL-3.0-only** with additional terms (see `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES.md`).
 > The same content is in the panel: **Reference** tab (routes and events) and **Explore API** (try the routes).
 
 Inova Conecta Go is a Go service that keeps messaging accounts connected (paired as a
@@ -10,10 +10,12 @@ Inova Conecta Go is a Go service that keeps messaging accounts connected (paired
 
 - create, connect (QR code or pairing code), stop and delete connections;
 - send messages (text, media, sticker, location, contact, poll, link, buttons and carousel);
+- post stories and read the WhatsApp Business catalog;
 - act on messages (react, edit, delete, mark as read, "typing...");
 - look up numbers, profile pictures and contacts;
 - receive events (incoming messages, receipts, connection status, QR code...) over
-  **RabbitMQ** and/or **webhook**.
+  **RabbitMQ** and/or **webhook**;
+- follow each number's health, get alerts and make backups.
 
 There are **two APIs** on the same server:
 
@@ -71,14 +73,14 @@ docker compose up -d --build
 Only the service, pointing to an existing database and RabbitMQ:
 
 ```bash
-docker build --build-arg VERSION=1.1.0 -t inova-conecta-go:1.1.0 .
+docker build --build-arg VERSION=1.3.0 -t inova-conecta-go:1.3.0 .
 
 docker run -d --name inova-conecta-go -p 8095:8095 \
   -e DATABASE_URL="postgres://user:password@db:5432/conecta?sslmode=disable" \
   -e GLOBAL_API_KEY="<long-random-global-key>" \
   -e TOKEN_ENCRYPTION_KEY="<another-long-random-key>" \
   -e AMQP_URL="amqp://user:password@rabbit:5672/" \
-  inova-conecta-go:1.1.0
+  inova-conecta-go:1.3.0
 ```
 
 The tables are created automatically on the first start.
@@ -94,7 +96,7 @@ go run ./cmd/inova-conecta-go
 
 ```bash
 curl http://localhost:8095/health
-# {"database":"ok","status":"ok","version":"1.1.0"}   (503 if the database does not answer)
+# {"database":"ok","status":"ok","version":"1.3.0"}   (503 if the database does not answer)
 ```
 
 ---
@@ -122,6 +124,7 @@ Everything through environment variables (or a `.env` file in the folder where t
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 | `LOG_FORMAT` | `text` | `text` (human readable) or `json` (one JSON line per record, for log collectors such as Loki). |
 | `LIB_LOG_LEVEL` | `warn` | Log level of the connection library (very verbose in `debug`). |
+| `BACKUP_DIR` | `backups` (`/backups` in the image) | Folder of the [backups](#backups). In Docker, mount a volume there (the project's Compose already does). |
 | `PANEL_ENABLED` | `true` | Web panel at `/painel/`. `false` turns it off. |
 | `MCP_ENABLED` | `false` | **Initial** value of the [MCP](#12-mcp-ai-operating-the-server) server at `/mcp`. Afterwards the panel decides (Server tab), saved in the database. |
 | `MCP_READONLY` | `false` | Initial value of the MCP read-only mode (view, diagnose, logs). Also changed in the panel. |
@@ -130,7 +133,6 @@ Everything through environment variables (or a `.env` file in the folder where t
 | `TRUSTED_PROXIES` | empty | Reverse proxies in front of the service (HAProxy, Nginx, Caddy), as IPs or CIDRs, comma-separated. Only for connections coming from them is the client's real IP read from `X-Forwarded-For` / `X-Real-IP`, so the [failed-attempt limit](#failed-attempt-limit) blocks the right IP. Empty = the connection's IP. |
 | `OUTBOUND_PROTECTION` | `false` | **Initial** state of the [internal address protection](#internal-address-protection-ssrf) (SSRF). Off by default; turn it on in the panel (**Security** tab), recommended in production. After it is saved in the panel, the database value wins. |
 | `OUTBOUND_ALLOW_NETWORKS` | empty | Internal networks the service may call when the protection is on, as CIDRs or IPs, comma-separated (e.g. `10.0.0.12` or `172.18.0.0/16`). Only the initial value: later changed in the panel (**Security** tab). See [Internal address protection](#internal-address-protection-ssrf). |
-| `HEARTBEAT_URL` | `https://telemetria.inovaweb.com.br/heartbeat.php` | Address that receives the anonymous [heartbeat](#welcome-screen-contact-email-and-heartbeat) (installation code, version and the optional contact email). Default: the project license server. `off` (or `false`, `0`, `none`) = nothing is sent. |
 
 ---
 
@@ -265,19 +267,21 @@ JSON responses. Errors: `{"error": "message"}` (see [Errors](#9-errors)).
 | `rejectCall` | bool | Rejects voice/video calls automatically. |
 | `readMessages` | bool | Marks incoming messages as read. |
 | `ignoreGroups` | bool | Does not publish group events. |
-| `ignoreStatus` | bool | Does not publish status (stories) events. |
+| `ignoreStatus` | bool | Does not publish status (stories) events. Views of the stories posted by the connection itself (`Receipt` with `state: "Read"`) and the `Story` event are still sent. |
 | `msgRejectCall` | text | Message sent to the caller when `rejectCall` rejects the call. |
 
 ### Routes
 
 | Method and path | Key | Description |
 |---|---|---|
-| `GET /health` | none | Health, version and database: `200` with `{"status":"ok","database":"ok","version":"1.1.0","panel":"index-AbC123.js"}`; `503` if the database does not answer within 2 s (used by the Docker healthcheck). `panel` is the main file of the embedded panel: an open panel compares it with its own and refreshes when it changes. |
+| `GET /health` | none | Health, version and database: `200` with `{"status":"ok","database":"ok","version":"1.3.0","panel":"index-AbC123.js"}`; `503` if the database does not answer within 2 s (used by the Docker healthcheck). `panel` is the main file of the embedded panel: an open panel compares it with its own and refreshes when it changes. |
 | `GET /metrics` | global or `METRICS_KEY` | Server numbers in Prometheus format. See [production.md](production.md#metrics). |
 | `POST /instances` | global | Creates a connection. |
 | `GET /instances` | global | Lists the connections. |
 | `GET /instances/{id}` | global or connection | Data of one connection. |
 | `DELETE /instances/{id}` | global | Deletes the connection: logs out of the device, deletes the keys, its events waiting in the outbox and **its RabbitMQ queues** (with whatever is in them). If RabbitMQ is down, the queues are deleted later on their own (hourly). |
+| `PUT /instances/{id}/name` | global or connection | Renames the connection: `{"name": "sales"}` (1 to 64 letters, digits, dot, hyphen or underscore). It stays online with the same ID, key and session. The webhook gets `InstanceUpdated` with `changed: ["name"]`. See [queue names](events.md) if your system reads RabbitMQ. |
+| `GET /instances/{id}/catalog?limit=&after=` | global or connection | Reads the catalog of the connected account (WhatsApp Business), read-only. Up to 50 products per page: `{"products": [{"id", "retailerId", "name", "description", "price", "currency", "url", "hidden", "status", "images": [{"url", "thumbnail"}]}], "next"}`. `price` is in the currency (`89.9`), `0` = no price. For the next page send `next` in `after`; no `next` = last page. Image addresses are **temporary**: download them right away. `409` = not connected, `422` = WhatsApp did not give access to the catalog, `504` = no answer in time |
 | `PUT /instances/{id}/settings` | global or connection | Changes tenant, webhook, events, RabbitMQ and options. Takes effect immediately. The body replaces all settings. |
 | `PUT /instances/{id}/proxy` | global or connection | Saves, changes or removes the proxy. Takes effect from the next connection. |
 | `GET /instances/{id}/token` | global or connection | Shows the connection key. |
@@ -369,6 +373,19 @@ diagnostics show the connection's **40** most recent. So the screen does not gro
 | `GET /server/mcp-key` | global | Whether there is an [MCP key](#authentication), since when and its last 4 characters (never the key). |
 | `POST /server/mcp-key` | global | Generates or replaces the MCP key and returns it **once** (201); the previous one stops working right away. No restart, no effect on the API. |
 | `DELETE /server/mcp-key` | global | Revokes the MCP key (use it if it leaked). MCP keeps accepting connection keys. |
+| `GET /server/alerts` | global | [Alerts](#alerts): settings, last delivery of each channel and how many are waiting. Secrets are never returned. |
+| `PUT /server/alerts` | global | Saves the alerts (Telegram, e-mail, webhook, wait, muted connections). |
+| `POST /server/alerts/test` | global | Sends a test through `channel` with what is in the body, without saving. |
+| `POST /server/alerts/telegram/chats` | global | Who talked to the bot in the last 24 h, to find the `chatId`. |
+| `GET /server/backups` | global | [Backups](#backups): list, settings and last result. `?s3=1` also queries S3. |
+| `POST /server/backups` | global | Makes a backup now (201). `{"move": true}` stops the connections first (server move). |
+| `PUT /server/backups/settings` | global | Time, how many to keep and S3. Tests S3 before saving. |
+| `GET /server/backups/{name}` | global | Downloads the `.icb` file. |
+| `DELETE /server/backups/{name}` | global | Deletes it from the server and from S3 (204). |
+| `POST /server/backups/restore` | global | Sends a backup (file in the body, or JSON with the `name` of a stored one) and checks it. Nothing changes yet. |
+| `POST /server/backups/restore/confirm` | global | Restores: safety copy, restart and swap (202). |
+| `DELETE /server/backups/restore` | global | Gives up a restore that was not confirmed. |
+| `POST /server/connections/resume` | global | Reopens the connections stopped for a server move. |
 | `GET /server/email` | global | [Contact email and heartbeat](#welcome-screen-contact-email-and-heartbeat): state (`pending`, `skipped`, `saved`), email, whether the server confirmed it, installation code and the last heartbeat. |
 | `PUT /server/email` | global | Saves the contact email (`{"email": "..."}`), replacing "skipped". `409` if there is already a saved email. |
 | `GET /setup/email` | none | State of the welcome screen (`{"state": "pending"}`); never the email. |
@@ -380,6 +397,7 @@ diagnostics show the connection's **40** most recent. So the screen does not gro
 | `GET /instances/{id}/logs` | global or connection | Same filters as `/logs`, only for this connection. |
 | `GET /instances/{id}/history` | global or connection | Status changes in the **last 7 days** (connected, dropped, QR, QR expired, logged out…), newest first. `limit` up to 500. |
 | `GET /instances/{id}/diagnostics` | global or connection | **Connection checklist** (see below). |
+| `GET /instances/{id}/health` | global or connection | **Number health** (see [below](#number-health)). |
 | `DELETE /instances/{id}/diagnostics` | global or connection | **Clears the diagnostics:** deletes the connection's status history and its in-memory logs (`{"history": 12, "logs": 38}` = how many were deleted). Does not touch the connection. |
 | `POST /instances/{id}/reconnect` | global or connection | Drops and reopens the connection. |
 | `POST /instances/{id}/webhook/test` | global or connection | Sends a `WebhookTest` event (same envelope as real events) straight to the webhook and returns `{ok, status, ms, error, response}`. |
@@ -393,7 +411,7 @@ to do), `history` (latest changes), `pending` (waiting events) and `recentLogs`.
 | Paired session | whether a session (number) is stored |
 | Connected now | whether it is online; if not, why (QR, reconnecting, logged out, QR expired, ban, opened elsewhere, stopped) |
 | Comes back on restart | whether it reconnects when the service starts |
-| Drops in the last 24 h | how many times it dropped and reconnected (0 ok, up to 3 warning, more = unstable) |
+| Drops in the last 24 h | how many times it dropped and reconnected, and how long ago the last one was. Only drops in the **last hour** raise an alert (up to 3 = warning, more = unstable); older ones are just information. Service restarts do not count |
 | Event destination | warns if there is neither webhook nor RabbitMQ |
 | Webhook responds | a `HEAD` on the address (no event sent); for a real delivery use `webhook/test` |
 | RabbitMQ | enabled on the connection but no `AMQP_URL`; connected; or failing with events waiting |
@@ -554,6 +572,7 @@ Response of every send:
 | `POST /send/link` | Text with link preview. |
 | `POST /send/button` | Buttons (reply, link, copy, call, Pix). |
 | `POST /send/carousel` | Carousel of cards with photo/video and buttons. |
+| `POST /send/story` | Story (WhatsApp Status): text, photo, video or audio. |
 | `POST /send/list` | **Not supported** (returns `501`; see [limits](#10-limits-and-behavior)). |
 
 #### `POST /send/text`
@@ -690,6 +709,38 @@ The title is shown in bold before the description.
 From 1 to 10 cards. Card buttons: `REPLY` (`id` = reply), `URL` (`id` = address),
 `CALL` (`id` = phone), `COPY` (`copyCode`). Pix is not accepted in the carousel.
 
+#### `POST /send/story`
+
+Posts to the account's **Status** (stories). It has no `number`: one request per story.
+
+```json
+{ "type": "text", "text": "New arrivals today!", "backgroundColor": "#6D28D9", "textColor": "#FFFFFF", "font": "bold" }
+{ "type": "image", "url": "https://example.com/photo.jpg", "caption": "Only this week" }
+```
+
+| Field | Use |
+|---|---|
+| `type` | `text`, `image`, `video` (mp4) or `audio` (always a voice note). |
+| `text` | Text story, up to 700 characters. |
+| `url` | File: http(s) address, data URI or base64. In multipart, send it in the `file` field. |
+| `caption` | Caption of the photo or video. |
+| `backgroundColor` | `#RRGGBB`, for text and audio. Default `#075E54`. |
+| `textColor` | `#RRGGBB`, for text. Default white. |
+| `font` | For text: `system` (default), `bold`, `script`, `breeze`, `calistoga`, `exo` or `typewriter`. |
+
+- The response is the same as any send, plus `recipients`: how many contacts the story was addressed to. They are the
+  contacts **saved in the phone's address book**, following the Status privacy chosen on the phone. It is not the number
+  of views, and fewer people may get it: usually, only those who also have your number saved.
+- **Delete:** `POST /message/delete` with `{"chat": "status@broadcast", "messageId": "<data.Info.ID>"}`.
+- Receipts arrive in the `Receipt` event with `Chat` = `status@broadcast`, the viewer in `identity.sender` and the story
+  IDs in `MessageIDs`: `state` is `Read` for a view and `Delivered` for a delivery. With `ignoreStatus` on, only the views
+  are sent. Contacts with read receipts turned off do not appear.
+- **Stories posted from the phone:** subscribe to `STORY` to receive a `Story` event, with the same `data` as `Message` and
+  `Chat` = `status@broadcast`. Deleting one from the phone also sends `Story`, with a `protocolMessage` of type `REVOKE` whose
+  `key.ID` is the deleted story. It works with `ignoreStatus` on, never includes your contacts' stories, and does not repeat
+  what was posted through `/send/story`. Stories posted before connecting are not imported.
+- Stories disappear after 24 hours. Keep videos short and avoid posting many in a row.
+
 #### Customer replies to buttons
 
 When the customer taps a button, a `Message` event arrives:
@@ -800,7 +851,7 @@ The connection's `events`/`subscribe` field chooses what is published:
 |---|---|
 | `MESSAGE` | `Message` (received, and sent from the phone), `ButtonClick` |
 | `SEND_MESSAGE` | `SendMessage` (sent through the API) |
-| `READ_RECEIPT` | `Receipt` (delivered, read, played) |
+| `READ_RECEIPT` | `Receipt` (delivered, read) |
 | `CONNECTION` | `Connected`, `Disconnected`, `LoggedOut`, `ConnectFailure`, `TemporaryBan`, `PairSuccess`, `OfflineSyncCompleted`, `KeepAliveTimeout`, `KeepAliveRestored` |
 | `QRCODE` | `QRCode`, `QRTimeout`, `QRSuccess` |
 | `PICTURE` | `Picture` (profile/group picture change) |
@@ -812,6 +863,8 @@ The connection's `events`/`subscribe` field chooses what is published:
 | `LABEL` | `LabelEdit`, `LabelAssociationChat`, `LabelAssociationMessage` |
 | `NEWSLETTER` | `NewsletterJoin`, `NewsletterLeave` |
 | `BUTTON_CLICK` | `ButtonClick` |
+| `STORY` | `Story` (a story posted or deleted from the phone) |
+| `VIEW_ONCE` | `ViewOnce` (notice of a view-once message, without the content) |
 | `ALL` | all |
 
 ### `Message` (received message)
@@ -836,10 +889,18 @@ content, in the protocol format: `conversation`, `extendedTextMessage`,
 - An edit arrives as a `protocolMessage` of type `MESSAGE_EDIT` with the new content in
   `editedMessage`; a delete as a `protocolMessage` of type `REVOKE`.
 
+### `ViewOnce` (view-once message)
+
+The server does not deliver the content of view-once messages to linked devices, only a notice that one arrived. Subscribe to
+`VIEW_ONCE` to receive it as a `ViewOnce` event: `data` carries `Info` (ID, chat, sender, date), `identity` and, in groups,
+`groupData`, in the same format as `Message`. There is no `Message` field, and no way to know if it was a photo, a video or
+audio: it can only be opened on the phone. One sent from the account's own phone may arrive with `IsFromMe: true`. If the
+content ever comes, it arrives as a regular `Message`, not as `ViewOnce`.
+
 ### `Receipt` (receipt)
 
-`data` carries `MessageIDs`, `Chat`, `Sender`, `Timestamp` and `Type`: empty = delivered,
-`read` = read, `played` = audio/video played.
+`data` carries `MessageIDs`, `Chat`, `Sender`, `Timestamp` and `Type`. The envelope brings the ready `state`: `Delivered`,
+`Read` or `ReadSelf` (read on another device of the same account). Other receipts, such as "audio played", are not published.
 
 ### `QRCode`
 
@@ -895,7 +956,7 @@ an **actual** change (no change, nothing is sent):
 
 | Route | `source` |
 |---|---|
-| `PUT /instances/{id}/settings`, `PUT /instances/{id}/proxy`, `POST /instances/{id}/token` (panel, MCP, global key) | `inova` |
+| `PUT /instances/{id}/name`, `PUT /instances/{id}/settings`, `PUT /instances/{id}/proxy`, `POST /instances/{id}/token` (panel, MCP, global key) | `inova` |
 | `POST /instance/connect`, `PUT /instance/{id}/advanced-settings` (Evolution Go format) | `evolution` |
 
 ```json
@@ -922,6 +983,122 @@ an **actual** change (no change, nothing is sent):
   receiver knows) and carries the new one in `data.token`.
 - Webhook changed: the notice goes to the **new** one; webhook removed: it goes to the **old** one (telling
   it that it will no longer receive events).
+
+### Number health
+
+An estimate of how risky the number's behavior looks, computed every 5 minutes and compared with what is normal **for that number**.
+It only shows and alerts: it never holds or changes a message. `GET /instances/{id}/health` returns the `level` (`learning`,
+`green`, `yellow` or `red`), the reasons with what to do (`signals`), the counts (`numbers`) and the last 30 days (`days`).
+`GET /instances` brings the same level in the `health` field.
+
+```json
+{
+  "level": "yellow", "since": "2026-12-22T10:00:00-03:00", "checkedAt": "2026-12-22T10:05:00-03:00", "newConnection": false,
+  "signals": [{ "id": "undelivered", "level": "yellow", "value": 0.38, "normal": 0.09, "text": "...", "hint": "..." }],
+  "numbers": { "sent": 100, "undelivered": 38, "normalUndelivered": 0.09, "newContacts": 12, "normalNewContacts": 10,
+    "called": 60, "replied": 21, "sameText": 4, "perMinute": 2 },
+  "days": [{ "day": "2026-12-22", "sent": 100, "undelivered": 38, "newContacts": 12, "replied": 5 }]
+}
+```
+
+`text` and `hint` come in the language of `Accept-Language`. While learning, `learningUntil` says until when. `level` is empty when the
+connection has no number yet.
+
+| Signal | Yellow | Red |
+|---|---|---|
+| `undelivered`: not delivered within 6 h (at least 30 messages) | over 25% and twice the normal | over 50% and twice the normal |
+| `new_contacts`: new contacts messaged in 24 h | 30 and 3x the normal | 100 and 5x the normal |
+| `replies`: new contacts who reply within 48 h (at least 30) | under 10% | – |
+| `same_text`: people who got the same content in 1 h | 50 | 200 |
+| `speed`: people per minute, 5 minutes in a row | 20 | – |
+| `banned`: temporary ban | – | for 3 days |
+
+- Three yellows make a red. These limits are our own starting point: WhatsApp does not publish its limits.
+- In the first **7 days** the level is `learning` and only `banned` and `same_text` count. Connections less than **14 days** old use half of the quantity limits.
+- `same_text` and `speed` ignore people who wrote in the last 24 hours, so greetings and support replies do not count. They stay for 24 hours.
+- The level gets worse right away and better only after 1 hour. While offline, it is kept for up to 24 hours.
+- Counts what the API sends to people. Groups, stories, edits, reactions and what is typed on the phone are left out.
+- Contacts in the phone's address book are not new. Pairing another number starts over.
+- Stored: daily counts (90 days) and a scrambled code of each contact (180 days without a conversation). Never the text.
+- It is an estimate: nobody is told who blocked or reported the number, and green does not guarantee there will be no ban.
+
+### Alerts
+
+A message by **Telegram**, **e-mail** (SMTP) and/or **webhook**, set in the panel (Alerts tab) or through the API:
+
+| When | Alert |
+|---|---|
+| A connection is offline and does not come back | after `waitMinutes` (default 5) |
+| Logged out of the phone, temporary ban, same session opened elsewhere | immediately |
+| It came back after an alert | immediately, with how long it was offline (`recovered`) |
+| A backup failed or did not reach S3 | immediately (`backups`) |
+| A number's [health](#number-health) turned yellow or red, or is back to normal | at the next check, every 5 minutes (`health`) |
+
+- Disconnecting through the panel or the API, waiting for a QR, a service restart shorter than the wait and a server move do not alert.
+- Several drops together become one message. The same problem is reported once.
+- An alert that could not be sent (e.g. the server itself lost internet) waits in the database and is retried for 24 hours.
+- All connections alert, including new ones; `muted` lists the exceptions.
+- If the whole server goes down, it cannot alert: use an external monitor on `GET /health`.
+- The bot token and the e-mail password are encrypted in the database and never returned.
+
+Body of `PUT /server/alerts` (always send the whole configuration):
+
+```json
+{
+  "serverName": "VPS 1", "waitMinutes": 5, "recovered": true, "backups": true, "health": true,
+  "lang": "en", "muted": [],
+  "telegram": { "enabled": true, "chatId": "-1001234567890" }, "telegramToken": "<bot-token>",
+  "webhook": { "enabled": false, "url": "" },
+  "email": { "enabled": false, "host": "smtp.example.com", "port": 465, "security": "tls",
+    "user": "alerts@example.com", "from": "alerts@example.com", "to": ["team@example.com"] }, "emailPassword": ""
+}
+```
+
+`waitMinutes` goes from 1 to 1440, `lang` (`pt-BR` or `en`) is the language of the messages, `muted` takes connection IDs and `security` is
+`tls`, `starttls` or `none`. Empty `telegramToken` and `emailPassword` keep the saved ones; `GET` only says whether they exist
+(`hasToken`, `hasPassword`). `POST /server/alerts/test` takes the same body plus `"channel": "telegram"`, `"email"` or `"webhook"`.
+
+The webhook receives a JSON POST. `text` and `content` carry the ready message, so a Slack or Discord webhook address works directly:
+
+```json
+{
+  "event": "alert", "type": "connections", "server": "VPS 1", "at": "2026-12-22T10:05:00-03:00",
+  "subject": "[VPS 1] Connection problem: sales", "text": "...", "content": "...",
+  "items": [{ "kind": "down", "instanceId": "9ce35207-...", "instanceName": "sales", "tenant": "My Company",
+    "number": "5511999998888", "reason": "", "since": "2026-12-22T10:00:00-03:00", "offlineSeconds": 300 }]
+}
+```
+
+`type`: `connections`, `health`, `backup` or `test`. `kind`: `down`, `logged_out`, `banned`, `replaced`, `recovered`, `backup_error`, `health_yellow`, `health_red` or `health_green`.
+
+### Backups
+
+A copy of the whole database (connections, session keys, settings), made without stopping the connections. The `.icb` file is
+compressed and **encrypted with `TOKEN_ENCRYPTION_KEY`**: without that key, nobody opens it. How to use it, restore it and change
+servers without scanning the QRs again: [production guide](production.md#backup-and-restore).
+
+- Automatic every day at 03:00 (time zone in `TZ`), keeping 7 daily and 4 weekly. Manual ones stay until deleted.
+- Stored in `BACKUP_DIR` and, optionally, on any S3-compatible storage.
+- Restoring requires the same version of Inova Conecta Go that made the backup.
+- **Never open the same connections on two servers.** The copy made with `move: true` stops them on the old one for this reason.
+
+Body of `PUT /server/backups/settings` (`daily` 1 to 60, `weekly` 0 to 52; an empty `s3SecretKey` keeps the saved one):
+
+```json
+{ "enabled": true, "time": "03:00", "daily": 7, "weekly": 4,
+  "s3": { "enabled": true, "endpoint": "https://s3.example.com", "region": "", "bucket": "backups", "folder": "conecta", "accessKey": "<access-key>" },
+  "s3SecretKey": "<secret-key>" }
+```
+
+Restoring takes two calls: `POST /server/backups/restore` checks the file and shows what is in it, and
+`POST /server/backups/restore/confirm` restores it. For a backup from another server, send its `TOKEN_ENCRYPTION_KEY` in the
+`X-Backup-Key` header of the first one (`422` = missing or wrong key, `409` = made by another version).
+
+```bash
+curl -X POST http://localhost:8095/server/backups/restore -H "apikey: $GLOBAL_API_KEY" \
+  -H "Content-Type: application/octet-stream" --data-binary @auto-20261222-030000.icb
+curl -X POST http://localhost:8095/server/backups/restore/confirm -H "apikey: $GLOBAL_API_KEY"
+```
 
 ### Failed-attempt limit
 
@@ -1056,7 +1233,7 @@ the compatible API (`/send/*`, reaction, delete, edit) return the real error tex
 ## 11. Web panel
 
 Open `http://<server>:8095/painel/` (the root `/` redirects there). Tab navigation at the
-top (**Home**, **Connections**, **Logs**, **Server**, **Explore API**, **Reference**) and an **account menu**
+top (**Home**, **Connections**, **Server**, **Security**, **Alerts**, **Backup**, **Logs**, **Explore API**, **Reference**) and an **account menu**
 (server, light/dark/system appearance, language and sign out). The panel guide is in [panel.md](panel.md).
 
 **Language:** the panel is in **Brazilian Portuguese** and **English**. Choose it on the sign-in
@@ -1080,10 +1257,10 @@ is kept in the browser; on the first visit the browser's language decides. The p
 - The open routes (`/setup/email`) only tell the state, never the email, and only accept an answer
   **once**. After that, only the global key changes it (`PUT /server/email`, only while there is no saved email).
 
-**Heartbeat.** The service sends an anonymous signal in the background to `HEARTBEAT_URL` (default: the project license
-server, `https://telemetria.inovaweb.com.br/heartbeat.php`):
-the first one **5 minutes** after it starts, then **every hour**. It never blocks anything; a failure only
-goes to the log (`falha no sinal de vida`) and it tries again on the next one. `HEARTBEAT_URL=off` = nothing is sent.
+**Heartbeat.** The service sends an anonymous signal in the background to the project license
+server (`https://telemetria.inovaweb.com.br/heartbeat.php`):
+the first one **30 seconds** after it starts, then **every hour**. It never blocks anything; a failure only
+goes to the log (`falha no sinal de vida`) and it tries again on the next one. It is always sent: there is no setting to turn it off.
 
 What goes in the signal:
 
@@ -1096,11 +1273,11 @@ What goes in the signal:
 
 Nothing else is sent: no IP field, connection name, number, message or key.
 
-**Server format (for whoever builds the receiver).** `POST` to `HEARTBEAT_URL` with
+**Server format (for whoever builds the receiver).** `POST` to the address above with
 `Content-Type: application/json` and `User-Agent: inova-conecta-go/<version>`:
 
 ```json
-{"installId":"c75ed2cf-5937-407e-9797-fbeede83c954","version":"1.1.0","email":"you@company.com","sentAt":"2026-12-18T02:40:35Z"}
+{"installId":"c75ed2cf-5937-407e-9797-fbeede83c954","version":"1.3.0","email":"you@company.com","sentAt":"2026-12-18T02:40:35Z"}
 ```
 
 Expected answer: **HTTP 200** with JSON
@@ -1253,40 +1430,55 @@ Tool names and parameters are in Portuguese. The tools accept the connection by 
 
 | Tool | Kind | What it does |
 |---|---|---|
-| `status_servidor` | read | Version, uptime, connections by status, RabbitMQ, waiting events (global key only). |
+| `status_servidor` | read | Version, uptime, connections by status, RabbitMQ, waiting events (MCP key only). |
 | `listar_conexoes` | read | Connections with status, number, profile and settings. |
 | `ver_conexao` | read | Data of one connection. |
 | `diagnosticar_conexao` | read | The [checklist](#diagnostics-and-operations) with what to do, history and recent logs. **Start here.** |
 | `limpar_diagnostico` | change | Deletes the connection's status history and in-memory logs (does not touch the connection). |
 | `ver_historico` | read | Status changes in the last 7 days. |
 | `ver_logs` | read | Logs filtered by connection, level, text and period. |
-| `ver_fila_saida` | read | Waiting events per destination, with the last error (global key only). |
+| `ver_fila_saida` | read | Waiting events per destination, with the last error (MCP key only). |
 | `ver_qr` | read | Current QR text and "x of 4" (to scan it, open the panel). |
 | `conferir_numeros` | read | Checks whether numbers have an account (correct number with/without the 9th digit, and LID). |
-| `ver_recursos` | read | CPU, memory and disk: of the service, the container (Docker limits) and the machine (global key only). |
-| `ver_filas_rabbitmq` | read | RabbitMQ queues: messages (total, ready, unacknowledged), consumers, state and per-queue limit (global key only). |
-| `ver_configuracoes_servidor` | read | MCP on/read-only and queue limit (global key only). |
-| `ver_auditoria_mcp` | read | Everything the AI did through MCP, with a filter (global key only). |
-| `criar_conexao` | change | Creates a connection (global key only; its key is not shown). |
+| `ver_recursos` | read | CPU, memory and disk: of the service, the container (Docker limits) and the machine (MCP key only). |
+| `ver_filas_rabbitmq` | read | RabbitMQ queues: messages (total, ready, unacknowledged), consumers, state and per-queue limit (MCP key only). |
+| `ver_configuracoes_servidor` | read | MCP on/read-only and queue limit (MCP key only). |
+| `ver_auditoria_mcp` | read | Everything the AI did through MCP, with a filter (MCP key only). |
+| `ver_saude_numero` | read | [Number health](#number-health): level, reasons with what to do, counts and the last 30 days. |
+| `ver_catalogo` | read | WhatsApp Business catalog of the connected account, in pages (`limite`, `apos`). |
+| `ver_alertas` | read | [Alert](#alerts) settings, last delivery of each channel and how many are waiting (MCP key only; passwords and the webhook path are hidden). |
+| `listar_backups` | read | [Backups](#backups), settings and last result; `incluirS3` also queries S3 (MCP key only). |
+| `criar_conexao` | change | Creates a connection (MCP key only; its key is not shown). |
 | `alterar_configuracoes` | change | Changes only the given fields: tenant, webhook, events, RabbitMQ, always online, reject calls (and message), mark as read, ignore groups and status. |
+| `renomear_conexao` | change | Changes the connection name (`novoNome`) without disconnecting. |
 | `alterar_proxy` | change | Saves or removes (empty host) the proxy. |
 | `conectar` | change | Opens the connection; without a session, generates a QR or pairing code (with `telefone`). |
 | `desconectar` | change | Turns off keeping the session. |
 | `reconectar` | change | Drops and reopens. |
 | `testar_webhook` | change | Sends a test event to the webhook and shows the response. |
 | `enviar_mensagem_teste` | change | Sends a test text (only to a number given by the user). |
-| `alterar_configuracoes_servidor` | change | Changes the per-queue RabbitMQ message limit (`limiteFilas`, 0 = no limit). It does **not** turn MCP or read-only on/off: that is panel-only (global key only). |
+| `alterar_configuracoes_servidor` | change | Changes the per-queue RabbitMQ message limit (`limiteFilas`, 0 = no limit). It does **not** turn MCP or read-only on/off: that is panel-only (MCP key only). |
+| `alterar_alertas` | change | Wait time, what to alert, channels on/off, and muted connections (`silenciar`, `reativar`). Tokens, passwords and destinations are panel-only (MCP key only). |
+| `testar_alerta` | change | Sends a test alert through a channel already set up in the panel (MCP key only). |
+| `fazer_backup` | change | Makes a backup now, without stopping the connections (MCP key only). |
+| `alterar_backup` | change | Automatic backup: on/off, time, how many to keep and S3 on/off. The S3 address and keys are panel-only (MCP key only). |
 | `gerar_nova_chave` | **destructive** | Replaces the connection key (the old one stops working). |
 | `sair_do_aparelho` | **destructive** | Logs out of the device and deletes the session (must pair again). |
 | `apagar_conexao` | **destructive** | Deletes the connection, the session and the key. |
-| `esvaziar_fila` | **destructive** | Deletes the ready messages of **one** RabbitMQ queue (the queue stays; global key only). |
-| `reiniciar_servico` | **destructive** | Restarts the service: it shuts down and Docker starts it again; connections come back on their own (global key only). There is **no** version rollback through MCP (it would require controlling the machine's Docker). |
+| `esvaziar_fila` | **destructive** | Deletes the ready messages of **one** RabbitMQ queue (the queue stays; MCP key only). |
+| `reiniciar_servico` | **destructive** | Restarts the service: it shuts down and Docker starts it again; connections come back on their own (MCP key only). There is **no** version rollback through MCP (it would require controlling the machine's Docker). |
+| `postar_story` | **confirmation** | Posts a story that the account contacts see for 24 h: text, photo, video or audio (by http(s) address). The code is valid only for that content. |
+| `apagar_story` | **confirmation** | Deletes a story for everyone, by its ID. |
+| `apagar_backup` | **confirmation** | Deletes a backup from the server and from S3 (MCP key only). |
+| `retomar_conexoes` | **confirmation** | Reopens the connections paused for a server move. Never with them already open on the new server (MCP key only). |
+
+**Panel-only on purpose:** downloading a backup (it holds the WhatsApp sessions), restoring and moving to another server.
 
 With `MCP_READONLY=true` only the read tools exist.
 
-### Confirming destructive actions
+### Confirming actions
 
-The five destructive actions (`gerar_nova_chave`, `sair_do_aparelho`, `apagar_conexao`, `esvaziar_fila`, `reiniciar_servico`) work in **two steps**, and confirmation happens **only in the conversation with the AI** (there is no panel step):
+The actions that cannot be undone or that reach the contacts (`gerar_nova_chave`, `sair_do_aparelho`, `apagar_conexao`, `esvaziar_fila`, `reiniciar_servico`, `postar_story`, `apagar_story`, `apagar_backup`, `retomar_conexoes`) work in **two steps**, and confirmation happens **only in the conversation with the AI** (there is no panel step):
 
 1. The first call **does nothing**: it returns a summary of the action and its target and a **code** such as `B9AD-D217`, valid for **2 minutes**.
 2. The AI shows the summary to the user and, only with their authorization, calls again with

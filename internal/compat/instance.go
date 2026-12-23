@@ -353,7 +353,7 @@ func (h *Handler) failErr(w http.ResponseWriter, err error) {
 		fail(w, http.StatusNotFound, "instance not found")
 	case errors.Is(err, instances.ErrTokenTaken):
 		fail(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, session.ErrNotConnected):
+	case errors.Is(err, session.ErrPaused), errors.Is(err, session.ErrNotConnected):
 		fail(w, http.StatusInternalServerError, "no active session found")
 	case errors.Is(err, session.ErrInvalidPhone), errors.Is(err, session.ErrNotPairing):
 		fail(w, http.StatusBadRequest, err.Error())
@@ -375,7 +375,7 @@ func (h *Handler) failErr(w http.ResponseWriter, err error) {
 func (h *Handler) failSend(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, instances.ErrNotFound), errors.Is(err, instances.ErrTokenTaken),
-		errors.Is(err, session.ErrNotConnected), errors.Is(err, session.ErrInvalidPhone),
+		errors.Is(err, session.ErrPaused), errors.Is(err, session.ErrNotConnected), errors.Is(err, session.ErrInvalidPhone),
 		errors.Is(err, session.ErrNotPairing), errors.Is(err, context.DeadlineExceeded):
 		h.failErr(w, err)
 	default:

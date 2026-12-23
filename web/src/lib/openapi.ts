@@ -17,6 +17,10 @@ export type Endpoint = {
   responses: { code: string; description: string; example?: unknown }[];
 };
 
+let specVersion = "";
+// Versão da API no arquivo gerado (vazia até a primeira leitura).
+export const apiVersion = () => specVersion;
+
 // Um arquivo por idioma: openapi.json (inglês) e openapi.pt-BR.json.
 const cache: Partial<Record<string, Promise<Endpoint[]>>> = {};
 
@@ -27,6 +31,7 @@ export function loadEndpoints(): Promise<Endpoint[]> {
   return (cache[file] ||= fetch("/painel/" + file)
     .then((r) => r.json())
     .then((spec) => {
+      specVersion = spec.info?.version || "";
       const out: Endpoint[] = [];
       for (const [p, ops] of Object.entries<any>(spec.paths)) {
         for (const [m, op] of Object.entries<any>(ops)) {

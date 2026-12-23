@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from "react";
 import { AlertTriangle, Bot, Check, Copy, Eye, KeyRound, Layers, Loader2, Lock, ShieldAlert, Wrench } from "lucide-react";
-import { api, auth, request, type QueueLimit, type ServerStatus } from "@/lib/api";
+import { api, auth, peek, request, type QueueLimit, type ServerStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { fmtDateTime, fmtNumber, tr } from "@/lib/i18n";
 import { Badge, Button, Input, Panel, SecretField, Switch, useConfirm, useToast } from "@/components/ui";
@@ -29,8 +29,13 @@ const TOOLS = (): { name: string; kind: "leitura" | "alteração" | "destrutiva"
   { name: "ver_filas_rabbitmq", kind: "leitura", text: tr("Filas: tamanho, consumidores e mensagens paradas", "Queues: size, consumers and waiting messages") },
   { name: "ver_configuracoes_servidor", kind: "leitura", text: tr("MCP e limite das filas", "MCP and queue limit") },
   { name: "ver_auditoria_mcp", kind: "leitura", text: tr("Tudo o que a IA fez (90 dias)", "Everything the AI did (90 days)") },
+  { name: "ver_saude_numero", kind: "leitura", text: tr("Saúde do número, com o que fazer", "Number health, with what to do") },
+  { name: "ver_catalogo", kind: "leitura", text: tr("Produtos do catálogo do WhatsApp Business", "WhatsApp Business catalog products") },
+  { name: "ver_alertas", kind: "leitura", text: tr("Configuração e últimos envios dos alertas", "Alert settings and last deliveries") },
+  { name: "listar_backups", kind: "leitura", text: tr("Backups guardados e último resultado", "Stored backups and last result") },
   { name: "criar_conexao", kind: "alteração", text: tr("Cria uma conexão", "Creates a connection") },
   { name: "alterar_configuracoes", kind: "alteração", text: tr("Webhook, eventos, RabbitMQ e opções", "Webhook, events, RabbitMQ and options") },
+  { name: "renomear_conexao", kind: "alteração", text: tr("Troca o nome, sem desconectar", "Changes the name, without disconnecting") },
   { name: "alterar_proxy", kind: "alteração", text: tr("Grava ou remove o proxy", "Saves or removes the proxy") },
   { name: "conectar", kind: "alteração", text: tr("QR ou código de pareamento", "QR or pairing code") },
   { name: "desconectar", kind: "alteração", text: tr("Desliga mantendo a sessão", "Turns off keeping the session") },
@@ -39,16 +44,24 @@ const TOOLS = (): { name: string; kind: "leitura" | "alteração" | "destrutiva"
   { name: "enviar_mensagem_teste", kind: "alteração", text: tr("Texto de teste", "Test text") },
   { name: "limpar_diagnostico", kind: "alteração", text: tr("Apaga histórico de status e logs da conexão", "Deletes the connection's status history and logs") },
   { name: "alterar_configuracoes_servidor", kind: "alteração", text: tr("Limite das filas (não liga/desliga o MCP)", "Queue limit (does not turn MCP on/off)") },
+  { name: "alterar_alertas", kind: "alteração", text: tr("O que avisar, canais e conexões silenciadas", "What to alert, channels and muted connections") },
+  { name: "testar_alerta", kind: "alteração", text: tr("Aviso de teste por um canal", "Test alert through a channel") },
+  { name: "fazer_backup", kind: "alteração", text: tr("Backup agora, sem parar as conexões", "Backup now, without stopping the connections") },
+  { name: "alterar_backup", kind: "alteração", text: tr("Horário, quantos guardar e S3 ligado", "Time, how many to keep and S3 on") },
   { name: "gerar_nova_chave", kind: "destrutiva", text: tr("Troca a chave (com confirmação)", "Replaces the key (with confirmation)") },
   { name: "sair_do_aparelho", kind: "destrutiva", text: tr("Apaga a sessão (com confirmação)", "Deletes the session (with confirmation)") },
   { name: "apagar_conexao", kind: "destrutiva", text: tr("Apaga tudo (com confirmação)", "Deletes everything (with confirmation)") },
   { name: "esvaziar_fila", kind: "destrutiva", text: tr("Apaga as mensagens de uma fila (com confirmação)", "Deletes the messages of a queue (with confirmation)") },
   { name: "reiniciar_servico", kind: "destrutiva", text: tr("Reinicia o serviço (com confirmação)", "Restarts the service (with confirmation)") },
+  { name: "postar_story", kind: "destrutiva", text: tr("Posta um story para os contatos (com confirmação)", "Posts a story to the contacts (with confirmation)") },
+  { name: "apagar_story", kind: "destrutiva", text: tr("Apaga um story para todos (com confirmação)", "Deletes a story for everyone (with confirmation)") },
+  { name: "apagar_backup", kind: "destrutiva", text: tr("Apaga um backup (com confirmação)", "Deletes a backup (with confirmation)") },
+  { name: "retomar_conexoes", kind: "destrutiva", text: tr("Reabre as conexões pausadas (com confirmação)", "Reopens the paused connections (with confirmation)") },
 ];
 
 export default function ServerSettings() {
-  const [s, setS] = useState<Settings | null>(null);
-  const [server, setServer] = useState<ServerStatus | null>(null);
+  const [s, setS] = useState<Settings | null>(() => peek("/server/settings"));
+  const [server, setServer] = useState<ServerStatus | null>(() => peek("/server/status"));
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const confirm = useConfirm();

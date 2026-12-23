@@ -23,11 +23,12 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags 
 # Etapa 3: imagem final pequena, sem compilador, usuário sem privilégios
 FROM alpine:3.25.0
 # ffmpeg: áudio de voz (ogg/opus), figurinha (WebP) e prévia de vídeo.
-RUN apk add --no-cache ca-certificates tzdata ffmpeg && adduser -D -H -u 10001 conecta
+RUN apk add --no-cache ca-certificates tzdata ffmpeg && adduser -D -H -u 10001 conecta \
+  && install -d -o conecta -g conecta -m 700 /backups
 COPY --from=build /out/inova-conecta-go /usr/local/bin/inova-conecta-go
 COPY LICENSE NOTICE THIRD_PARTY_LICENSES.md /usr/share/doc/inova-conecta-go/
 USER conecta
-ENV PORT=8095
+ENV PORT=8095 BACKUP_DIR=/backups
 EXPOSE 8095
 # /health responde 503 se o banco não responder; o Docker marca "unhealthy".
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \

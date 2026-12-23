@@ -213,7 +213,8 @@ ufw allow from <consumer-IP> to any port 15672 proto tcp
 
 ```bash
 cd /opt/inova-conecta-go-src
-git pull
+git fetch --tags
+git checkout v<new version>
 cd deploy
 # in .env: VERSION=<new version>
 docker compose up -d --build inova-conecta
@@ -232,6 +233,32 @@ always additive, so the previous version keeps working.
 
 What matters is in Postgres: connections, session keys and the event outbox. **Losing the
 database = pairing every number again.**
+
+### In the panel (recommended)
+
+The **Backup** tab makes a copy every day at 03:00 with the connections online, keeps 7 daily and 4 weekly, and can
+also send them to an S3-compatible storage (AWS, RustFS, MinIO, R2). Prefer an S3 on **another** server: a copy on the
+same VPS is lost with it.
+
+- **Keep `TOKEN_ENCRYPTION_KEY` in a password vault.** The file is encrypted with it; without it the backup is useless.
+- The files are in the `inova_conecta_backups` volume (`/backups` in the container). If your `docker-compose.yml` is
+  older than 1.3.0, update it: without the volume, recreating the container deletes the backups (the tab warns you).
+- **Restore:** Backup tab, **Restore** on an item or **Restore a file**. A safety copy of the current data is made first and
+  the service restarts. The version must be the one that made the backup: restore, then update.
+
+### Change servers without scanning the QRs again
+
+1. Install Inova Conecta Go on the new server, **same version**, and open its panel.
+2. On the old one, Backup tab, **Stop connections and download**. They stay stopped there, even after a restart.
+3. On the new one, **Restore a file**, and enter the **old** server's `TOKEN_ENCRYPTION_KEY` when asked. The new server keeps its own keys.
+4. The connections come back on the new server by themselves. Point the domain and the systems that use the API to it.
+5. Turn the old one off. Changed your mind **before** step 3? **Resume** on the old one.
+
+> Never open the same connections on both servers: WhatsApp drops the sessions and they may have to be paired again.
+
+Behind Nginx, a large backup needs a bigger `client_max_body_size` (the example above uses 110 MB).
+
+### From the command line
 
 ```bash
 # backup (compressed, with the date in the name)
@@ -318,6 +345,13 @@ docker logs --since 1h inova_conecta_go     # last hour
 - **Rotation:** each container keeps up to 6 files of 50 MB (`json-file`).
 - **To investigate a problem:** `LOG_LEVEL=debug` for a short time. The connection library
   has its own level (`LIB_LOG_LEVEL`), very verbose in `debug`.
+- **Harmless library notices are hidden** (a contact's empty about text, a contact who changed phones, a
+  status/story that could not be opened). They only appear with `LOG_LEVEL=debug` and `LIB_LOG_LEVEL=debug`.
+- **Message that arrived without content:** the service asks the sender and the account's phone for it again.
+  The log then says whether it was recovered (`INFO`) or not after 2 minutes (`WARN`), with contact and time:
+  in the second case, check the message on the phone.
+- **Chat settings out of sync** (pin, archive, mute): the service downloads them again and, if they still do
+  not match, asks the phone for a copy, at most once every 6 hours. Sending and receiving are not affected.
 - The last 2,000 records also stay in memory: the panel's **Logs** tab and `GET /logs`
   (filter by connection, level and text).
 

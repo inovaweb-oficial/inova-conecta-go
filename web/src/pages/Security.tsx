@@ -8,7 +8,7 @@
 // bloqueados agora, com o botão de desbloquear (ex.: o próprio sistema errou a chave).
 import { useCallback, useEffect, useState } from "react";
 import { Ban, Loader2, LockOpen, Plus, RefreshCw, ShieldCheck, ShieldOff } from "lucide-react";
-import { request } from "@/lib/api";
+import { peek, request } from "@/lib/api";
 import { fmtDateTime, tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { Badge, Button, Field, Input, Panel, Textarea, useConfirm, useToast } from "@/components/ui";
@@ -22,7 +22,7 @@ type View = { settings: Settings; blocked: Block[]; clientIp: string; trustedPro
 const PRESETS = [2, 10, 15, 60]; // minutos
 
 export default function Security() {
-  const [v, setV] = useState<View | null>(null);
+  const [v, setV] = useState<View | null>(() => peek("/server/security"));
   const [max, setMax] = useState("10");
   const [minutes, setMinutes] = useState("15");
   const [allow, setAllow] = useState("");
@@ -40,6 +40,8 @@ export default function Security() {
   };
   const reload = useCallback(() => request<View>("GET", "/server/security").then(setV).catch((e) => toast(e.message, "error")), [toast]);
   useEffect(() => {
+    const known = peek<View>("/server/security");
+    if (known) fill(known);
     request<View>("GET", "/server/security").then(fill).catch((e) => toast(e.message, "error"));
     const t = setInterval(() => !document.hidden && reload(), 10000);
     return () => clearInterval(t);

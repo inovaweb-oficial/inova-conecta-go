@@ -9,7 +9,7 @@
 import { cn } from "@/lib/utils";
 import { tr } from "@/lib/i18n";
 
-const YEAR = 2026;
+const YEAR = 2027;
 
 export function Credits({ className, compact }: { className?: string; compact?: boolean }) {
   return (

@@ -263,19 +263,8 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 4. Quedas nas últimas 24 h
-	if n, err := s.repo.CountSince(ctx, inst.ID, time.Now().Add(-24*time.Hour), "reconnecting"); err == nil {
-		c := Check{ID: "quedas", Label: tr(w, "Quedas nas últimas 24 h", "Drops in the last 24 h"), Detail: fmt.Sprintf(tr(w, "%d queda(s).", "%d drop(s)."), n)}
-		switch {
-		case n == 0:
-			c.Status = "ok"
-		case n <= 3:
-			c.Status = "warn"
-			c.Hint = tr(w, "Algumas quedas são normais (rede, reinício). Se aumentar, veja a internet do servidor e o proxy.", "A few drops are normal (network, restart). If it grows, check the server's internet and the proxy.")
-		default:
-			c.Status = "fail"
-			c.Hint = tr(w, "Conexão instável: confira a rede do servidor, o proxy e se o celular está com internet.", "Unstable connection: check the server's network, the proxy and whether the phone has internet.")
-		}
-		add(c)
+	if d, err := s.repo.DropsSince(ctx, inst.ID, time.Now().Add(-24*time.Hour), time.Now().Add(-dropsRecent)); err == nil {
+		add(dropsCheck(w, d, v.Connected && v.LoggedIn))
 	}
 
 	// 5. Destinos dos eventos
@@ -446,4 +435,43 @@ func (s *Server) clearDiagnostics(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log.Info("diagnóstico da conexão limpo", "instancia", inst.Name, "historico", hist, "logs", logs)
 	writeJSON(w, http.StatusOK, map[string]any{"history": hist, "logs": logs})
+}
+
+// dropsRecent é até quando uma queda conta como problema de agora. Depois disso
+// ela só aparece como informação: já passou, e rodar de novo não mudaria nada.
+const dropsRecent = time.Hour
+
+// dropsCheck avalia as quedas das últimas 24 h pelo que aconteceu há pouco.
+func dropsCheck(w http.ResponseWriter, d instances.Drops, online bool) Check {
+	c := Check{ID: "quedas", Label: tr(w, "Quedas nas últimas 24 h", "Drops in the last 24 h"), Status: "ok",
+		Detail: fmt.Sprintf(tr(w, "%d queda(s).", "%d drop(s)."), d.Total)}
+	if d.Total == 0 {
+		return c
+	}
+	c.Detail = fmt.Sprintf(tr(w, "%d queda(s), a última há %s.", "%d drop(s), the last one %s ago."), d.Total, agoText(time.Since(d.Last)))
+	switch {
+	case d.Recent > 3:
+		c.Status = "fail"
+		c.Hint = tr(w, "Conexão instável: confira a rede do servidor, o proxy e se o celular está com internet.", "Unstable connection: check the server's network, the proxy and whether the phone has internet.")
+	case d.Recent > 0:
+		c.Status = "warn"
+		c.Hint = tr(w, "Uma queda ou outra é normal (rede). Se aumentar, veja a internet do servidor e o proxy.", "A drop now and then is normal (network). If it grows, check the server's internet and the proxy.")
+	default:
+		c.Status = "info"
+		if online {
+			c.Detail += tr(w, " Estável desde então.", " Stable since then.")
+		}
+		if d.Total > 3 {
+			c.Hint = tr(w, "Nada agora. Se voltar a acontecer, confira a internet do servidor e o proxy.", "Nothing now. If it happens again, check the server's internet and the proxy.")
+		}
+	}
+	return c
+}
+
+// agoText resume um tempo decorrido: "8 min" ou "9 h".
+func agoText(d time.Duration) string {
+	if d < time.Hour {
+		return fmt.Sprintf("%d min", max(1, int(d.Minutes())))
+	}
+	return fmt.Sprintf("%d h", int(d.Hours()))
 }

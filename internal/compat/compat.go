@@ -5,7 +5,7 @@
 
 // Package compat expõe as rotas no formato da Evolution Go (/instance, /send,
 // /message, /user), para o braço evolution-go-service do InovaWeb comandar o
-// Inova Conecta Go sem mudança nenhuma. Contrato: docs/eventos.md, seção 8.
+// Inova Conecta Go sem mudança nenhuma. Contrato: docs/api.md, seção 6.
 //
 // Regras do formato:
 //   - autenticação no cabeçalho "apikey": a chave global nas rotas de
@@ -113,6 +113,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	inst("POST /send/button", h.sendButton)
 	inst("POST /send/list", h.sendList)
 	inst("POST /send/carousel", h.sendCarousel)
+	inst("POST /send/story", h.sendStory)
 
 	// Mensagens.
 	inst("POST /message/react", h.react)

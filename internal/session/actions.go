@@ -48,7 +48,8 @@ func (m *Manager) SendMessage(ctx context.Context, id string, to types.JID, msg 
 	}
 	metrics.Inc("inova_conecta_messages_sent_total", "result", "ok")
 	s.publishSent(to, resp, msg)
-	if err := m.repo.SaveSent(m.ctx, id, resp.ID, to.String(), "api"); err != nil {
+	counted := s.noteSent(m.ctx, to, msg)
+	if err := m.repo.SaveSent(m.ctx, id, resp.ID, to.String(), "api", counted); err != nil {
 		s.log.Warn("não foi possível gravar o status da mensagem enviada", "erro", err)
 	}
 	return resp, nil

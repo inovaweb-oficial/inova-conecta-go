@@ -18,6 +18,7 @@ import (
 	qrcode "github.com/skip2/go-qrcode"
 
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -27,10 +28,11 @@ import (
 
 // Session é uma conexão aberta de uma instância.
 type Session struct {
-	m    *Manager
-	id   string
-	name string
-	log  *slog.Logger
+	catalog catalogAuth // acesso ao catálogo do WhatsApp (catalog.go)
+	m       *Manager
+	id      string
+	name    string
+	log     *slog.Logger
 
 	mu       sync.Mutex
 	client   *whatsmeow.Client
@@ -43,10 +45,13 @@ type Session struct {
 
 	profile    atomic.Pointer[Profile] // nome, empresa, chave e configuração para publicar
 	groups     groupCache
-	history    historyState   // importação de conversas em andamento (history.go)
-	idleTimer  *time.Timer    // volta a offline depois do "digitando" (presence.go)
-	pulseTimer *time.Timer    // sinal de uso do aparelho a cada 20 h (presence.go)
-	ephemeral  ephemeralCache // tempo das mensagens temporárias por conversa (ephemeral.go)
+	history    historyState    // importação de conversas em andamento (history.go)
+	idleTimer  *time.Timer     // volta a offline depois do "digitando" (presence.go)
+	pulseTimer *time.Timer     // sinal de uso do aparelho a cada 20 h (presence.go)
+	ephemeral  ephemeralCache  // tempo das mensagens temporárias por conversa (ephemeral.go)
+	missing    missingMessages // mensagens que chegaram sem conteúdo (missing.go)
+
+	appStateRepairs map[appstate.WAPatchName]time.Time // último conserto por coleção (appstate.go)
 }
 
 func newSession(m *Manager, inst instances.Instance, profile *Profile) *Session {
@@ -54,11 +59,19 @@ func newSession(m *Manager, inst instances.Instance, profile *Profile) *Session 
 		m:       m,
 		id:      inst.ID,
 		name:    inst.Name,
-		log:     m.log.With("instancia", inst.Name),
 		qrReady: make(chan struct{}),
 	}
 	s.profile.Store(profile)
+	s.log = slog.New(&nameHandler{next: m.log.Handler(), name: s.currentName})
 	return s
+}
+
+// currentName é o nome atual da conexão (muda com ela aberta, ao renomear).
+func (s *Session) currentName() string {
+	if p := s.profile.Load(); p != nil {
+		return p.Name
+	}
+	return s.name
 }
 
 // start abre o cliente. allowPairing=false (subida) nunca gera QR: se não houver
@@ -91,7 +104,7 @@ func (s *Session) start(inst instances.Instance, allowPairing bool) error {
 		device = s.m.container.NewDevice()
 	}
 
-	client := whatsmeow.NewClient(device, s.m.libLog.Sub(s.name))
+	client := whatsmeow.NewClient(device, s.m.libLog.forSession(s.currentName, s.catalog.onNode))
 	// Proxy da conexão (opcional): vale para o websocket e para as mídias.
 	if addr, err := s.m.repo.ProxyURL(ctx, s.id); err != nil {
 		return err
@@ -291,6 +304,9 @@ func (s *Session) handleEvent(raw any) {
 	if s.isClosed() {
 		return
 	}
+	if evt, ok := raw.(*events.Message); ok {
+		s.onRecovered(evt)
+	}
 	// Primeiro publica (antes de qualquer encerramento abaixo).
 	s.forward(raw)
 
@@ -323,6 +339,17 @@ func (s *Session) handleEvent(raw any) {
 
 	case *events.KeepAliveTimeout:
 		s.log.Warn("servidor sem responder ao keepalive", "falhas", evt.ErrorCount, "ultimo_ok", evt.LastSuccess)
+
+	case *events.UndecryptableMessage:
+		s.onUndecryptable(evt)
+
+	case *events.AppStateSyncError:
+		s.onAppStateError(evt)
+
+	case *events.AppStateSyncComplete:
+		if evt.Recovery {
+			s.log.Info("ajustes das conversas refeitos com a cópia do celular", "colecao", string(evt.Name))
+		}
 
 	case *events.KeepAliveRestored:
 		s.log.Info("keepalive voltou ao normal")

@@ -3,10 +3,10 @@
 // Instagram: @ddgrique
 // Site: https://conectago.inovaweb.com.br
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, Download, FileCode2, KeyRound, LibraryBig, Search, ShieldCheck, Webhook } from "lucide-react";
 import { auth, EVENTS } from "@/lib/api";
-import { AUTH_LABEL, loadEndpoints, METHOD_CLASS, openapiFile, type Endpoint } from "@/lib/openapi";
+import { AUTH_LABEL, apiVersion, loadEndpoints, METHOD_CLASS, openapiFile, type Endpoint } from "@/lib/openapi";
 import { cn } from "@/lib/utils";
 import { tr } from "@/lib/i18n";
 import { Badge, Button, Input, Tabs } from "@/components/ui";
@@ -31,13 +31,15 @@ const EVENT_NAMES: Record<string, string[]> = {
   LABEL: ["LabelEdit", "LabelAssociationChat", "LabelAssociationMessage"],
   NEWSLETTER: ["NewsletterJoin", "NewsletterLeave"],
   BUTTON_CLICK: ["ButtonClick"],
+  STORY: ["Story"],
+  VIEW_ONCE: ["ViewOnce"],
 };
 
 // O que vem em "data" em cada evento (resumo; detalhes em docs/events.md).
 const EVENT_DATA = (): Record<string, string> => ({
   Message: tr("{ Info: { ID, Chat, Sender, SenderAlt, IsFromMe, IsGroup, PushName, Timestamp, Type, MediaType, Edit }, Message: { conversation | imageMessage | audioMessage | ... }, identity, groupData? (grupo), quoted?, pollVote? (voto de enquete decifrado) }", "{ Info: { ID, Chat, Sender, SenderAlt, IsFromMe, IsGroup, PushName, Timestamp, Type, MediaType, Edit }, Message: { conversation | imageMessage | audioMessage | ... }, identity, groupData? (group), quoted?, pollVote? (decrypted poll vote) }"),
   SendMessage: tr("Mesmo formato do Message, para a mensagem enviada por esta API (Info.ID = id da mensagem enviada).", "Same format as Message, for the message sent through this API (Info.ID = id of the sent message)."),
-  Receipt: "{ Chat, Sender, IsFromMe, IsGroup, MessageIDs[], Timestamp, Type, identity }; o envelope traz state: Delivered | Read | ReadSelf | Played",
+  Receipt: tr("{ Chat, Sender, IsFromMe, IsGroup, MessageIDs[], Timestamp, Type, identity }; o envelope traz state: Delivered | Read | ReadSelf", "{ Chat, Sender, IsFromMe, IsGroup, MessageIDs[], Timestamp, Type, identity }; the envelope carries state: Delivered | Read | ReadSelf"),
   Connected: "{ status: \"open\", jid, pushName }",
   PairSuccess: "{ ID, LID, BusinessName, Platform }",
   Disconnected: tr("{ } (ou { reason: \"api\" } quando parada pela API). A conexão volta sozinha.", "{ } (or { reason: \"api\" } when stopped through the API). The connection comes back on its own."),
@@ -68,6 +70,8 @@ const EVENT_DATA = (): Record<string, string> => ({
   LabelAssociationMessage: "{ JID, Timestamp, LabelID, MessageID, Action: { labeled } }",
   NewsletterJoin: "{ ID, State, ThreadMeta: { name, description, ... } }",
   NewsletterLeave: "{ ID, Role }",
+  Story: "{ Info: { ID, Chat: status@broadcast, IsFromMe: true, Timestamp }, Message, identity }",
+  ViewOnce: "{ Info: { ID, Chat, Sender, IsFromMe, IsGroup, PushName, Timestamp }, identity, groupData? }",
   ButtonClick: "{ buttonId, buttonText, type: buttons_response | list_response | template_button_reply | native_flow_response, paramsJSON, phone, jid, pushName, messageId, chat, fromMe, identity }",
 });
 
@@ -94,19 +98,21 @@ export default function ApiDocs() {
   const [filter, setFilter] = useState("");
   const [lang, setLang] = useState<Lang>("curl");
   const [current, setCurrent] = useState("");
+  const [version, setVersion] = useState(apiVersion);
+  const typed = useDeferredValue(filter); // a digitação não espera a lista ser refeita
   const scroller = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { loadEndpoints().then(setEndpoints).catch(() => undefined); }, []);
+  useEffect(() => { loadEndpoints().then((l) => startTransition(() => { setEndpoints(l); setVersion(apiVersion()); })).catch(() => undefined); }, []);
 
   const groups = useMemo(() => {
-    const t = filter.trim().toLowerCase();
+    const t = typed.trim().toLowerCase();
     const map = new Map<string, Endpoint[]>();
     for (const e of endpoints) {
       if (t && !`${e.method} ${e.path} ${e.tag} ${e.summary} ${e.description || ""}`.toLowerCase().includes(t)) continue;
       map.set(e.tag, [...(map.get(e.tag) || []), e]);
     }
     return [...map.entries()];
-  }, [endpoints, filter]);
+  }, [endpoints, typed]);
 
   // Marca no índice a rota que está na tela.
   useEffect(() => {
@@ -120,7 +126,7 @@ export default function ApiDocs() {
     return () => obs.disconnect();
   }, [groups]);
 
-  const goTo = (id: string) => scroller.current?.querySelector(`#${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const goTo = (id: string) => scroller.current?.querySelector(`#${id}`)?.scrollIntoView({ block: "start" });
 
   return (
     <div className="mx-auto flex h-full max-w-[1500px]">
@@ -162,7 +168,7 @@ export default function ApiDocs() {
       <div ref={scroller} className="min-w-0 flex-1 overflow-y-auto">
         <div className="space-y-10 px-4 py-8 md:px-10">
           <BlurFade inView>
-            <p className="flex items-center gap-2 text-sm font-bold text-primary"><LibraryBig className="size-4" />{tr("Referência da API · versão 1.1.0 · GPL-3.0", "API Reference · version 1.1.0 · GPL-3.0")}</p>
+            <p className="flex items-center gap-2 text-sm font-bold text-primary"><LibraryBig className="size-4" />{tr("Referência da API", "API Reference")}{version && ` · ${tr("versão", "version")} ${version}`}{" · GPL-3.0"}</p>
             <h1 className="mt-1 text-3xl font-extrabold tracking-tight">Inova Conecta Go</h1>
             <p className="mt-2 max-w-2xl text-muted-foreground">
               {tr(<>Cada rota com quem pode chamar, o que faz e exemplos prontos em cURL, JavaScript e Python, e cada evento que a conexão
@@ -192,7 +198,7 @@ export default function ApiDocs() {
             <Tabs value={lang} onChange={setLang} items={[{ value: "curl", label: "cURL" }, { value: "js", label: "JavaScript" }, { value: "py", label: "Python" }]} />
           </div>
 
-          {showEvents(filter) && <EventsSection filter={filter} />}
+          {showEvents(typed) && <EventsSection filter={typed} />}
 
           {groups.map(([tag, list]) => (
             <div key={tag} className="space-y-6">
@@ -216,7 +222,7 @@ function showEvents(filter: string) {
     IMPORT_EVENTS().some(([n, d]) => `${n} ${d} importação import`.toLowerCase().includes(t));
 }
 
-function EventsSection({ filter }: { filter: string }) {
+const EventsSection = memo(function EventsSection({ filter }: { filter: string }) {
   const t = filter.trim().toLowerCase();
   const list = EVENTS().filter(([c, l, d]) => !t || eventText(c, l, d).includes(t));
   const data = EVENT_DATA();
@@ -286,7 +292,7 @@ function EventsSection({ filter }: { filter: string }) {
       </div>
     </section>
   );
-}
+});
 
 function Intro({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
   return (
@@ -297,10 +303,10 @@ function Intro({ icon, title, children }: { icon: React.ReactNode; title: string
   );
 }
 
-function Route({ e, lang }: { e: Endpoint; lang: Lang }) {
+const Route = memo(function Route({ e, lang }: { e: Endpoint; lang: Lang }) {
   const ok = e.responses.find((r) => /^2/.test(r.code) || r.code === "501");
   return (
-    <section id={anchor(e)} data-route className="scroll-mt-16 grid gap-5 border-t border-border pt-6 xl:grid-cols-[1fr_minmax(0,1.1fr)]">
+    <section id={anchor(e)} data-route className="section-lazy scroll-mt-16 grid gap-5 border-t border-border pt-6 xl:grid-cols-[1fr_minmax(0,1.1fr)]">
       <div className="space-y-3">
         <h3 className="text-lg font-bold">{e.summary}</h3>
         <p className="flex flex-wrap items-center gap-2">
@@ -326,7 +332,7 @@ function Route({ e, lang }: { e: Endpoint; lang: Lang }) {
       </div>
     </section>
   );
-}
+});
 
 // Campos do corpo, a partir do exemplo.
 function Fields({ body }: { body: unknown }) {

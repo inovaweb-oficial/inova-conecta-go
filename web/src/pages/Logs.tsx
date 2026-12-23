@@ -89,7 +89,7 @@ export default function Logs() {
           const attrs = Object.entries(e.attrs || {}).filter(([k]) => k !== "instancia" && k !== "modulo");
           return (
             <button key={i} onClick={() => setOpen(open === i ? null : i)}
-              className={cn("flex w-full flex-col gap-1 border-b border-border px-3 py-1.5 text-left hover:bg-muted/50", e.level === "ERROR" && "bg-rose-500/5")}>
+              className={cn("log-lazy flex w-full flex-col gap-1 border-b border-border px-3 py-1.5 text-left hover:bg-muted/50", e.level === "ERROR" && "bg-rose-500/5")}>
               <span className="flex min-w-0 items-center gap-2">
                 <span className="flex-none text-muted-foreground">{fmtTime(e.time)}</span>
                 <span className={cn("w-12 flex-none rounded px-1 text-center text-[10px] font-bold", LEVEL[e.level] || LEVEL.DEBUG)}>{e.level}</span>

@@ -5,13 +5,13 @@
 Inova Conecta Go ships with its own web panel, embedded in the binary at `/painel/`
 (React + Vite + Tailwind + Magic UI, source in `web/`). It works **on its own**: from the
 panel you can create and pair connections, set webhooks, events and RabbitMQ, diagnose
-problems and try every API route. The panel itself is in Portuguese (Brazil).
+problems and try every API route.
 
 ## Tabs
 
-Top navigation: **Home**, **Connections**, **Server**, **Logs**, **Explore API** and
+Top navigation: **Home**, **Connections**, **Server**, **Security**, **Alerts**, **Backup**, **Logs**, **Explore API** and
 **Reference**, plus an **account menu** (server, light/dark/system theme, language, sign out).
-Every screen has the credits footer: "Inova Conecta Go · © 2026 InovaWeb · Developed by
+Every screen has the credits footer: "Inova Conecta Go · © 2027 InovaWeb · Developed by
 InovaWeb · License GPL-3.0" (in Portuguese: "Desenvolvido por InovaWeb · Licença GPL-3.0"; see
 [NOTICE](../NOTICE)), followed by a **♥ Support the project** link to the GitHub Sponsors page.
 
@@ -60,9 +60,13 @@ same language, and the Reference and the Explorer read the OpenAPI file of that 
   connection"; details appear only after clicking one in the list.
 - The list has **its own scroll** (tested with 400 connections), with search by name,
   number or company and filters All / Online / Stopped.
+- The **pencil** next to the name renames the connection without disconnecting it (with RabbitMQ on, it
+  warns that the queue names change too).
 - Details of the selected connection, by section:
   - **Overview:** number, profile, company, webhook, RabbitMQ, creation date and the
     connection key (hidden, with show/copy and "generate new key");
+  - **Number health:** green, yellow or red compared with the number's own normal, with the reasons, what to do and
+    the last 30 days. The heart in the list shows the same color. Rules in [api.md](api.md#number-health);
   - **Diagnostics:** checklist with what to do, **Reconnect**, **Test webhook**, **Clear**
     (deletes the status history and logs of the connection), status history (last 15;
     the server keeps 7 days) and recent logs (last 40, in memory);
@@ -84,6 +88,16 @@ same language, and the Reference and the Explorer read the OpenAPI file of that 
   limit). Past the limit, RabbitMQ drops only the oldest messages. Queues at the limit
   are listed with a warning. See [api.md, RabbitMQ queue limit](api.md#rabbitmq-queue-limit).
 - **AI actions (MCP):** everything an AI did through MCP (90 days), with a filter.
+
+### Alerts
+- Telegram, e-mail (SMTP) and webhook, each with **Send test**. For Telegram, **Find chat** discovers the chat ID.
+- Minutes offline before alerting, "back online" notice, failed backups, number health and which connections alert.
+  See [api.md, Alerts](api.md#alerts).
+
+### Backup
+- Automatic copy every day, copy now, download, restore (stored item or file) and S3.
+- **Stop connections and download**: move to another server without scanning the QRs again.
+  See [production.md](production.md#backup-and-restore).
 
 ### Logs
 - Server logs live (no secrets), filtered by connection, level, period and text.

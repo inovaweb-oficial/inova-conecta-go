@@ -6,8 +6,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLive } from "@/lib/live";
 import { motion } from "framer-motion";
-import { ChevronRight, MousePointerClick, Plus, Search, Smartphone } from "lucide-react";
-import { api, ApiError, isOnline, numberOf, statusOf, type Instance } from "@/lib/api";
+import { ChevronRight, HeartPulse, MousePointerClick, Plus, Search, Smartphone } from "lucide-react";
+import { api, ApiError, healthOf, isOnline, numberOf, peek, statusOf, type Instance } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { tr } from "@/lib/i18n";
 import { Button, Empty, Input, useToast } from "@/components/ui";
@@ -18,7 +18,7 @@ import ConnectionDetail from "./instances/ConnectionDetail";
 type Filter = "todas" | "ar" | "paradas";
 
 export default function Instances({ onUnauthorized }: { onUnauthorized: () => void }) {
-  const [list, setList] = useState<Instance[] | null>(null);
+  const [list, setList] = useState<Instance[] | null>(() => peek("/instances"));
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("todas");
   const [selected, setSelected] = useState<string | null>(null);
@@ -102,7 +102,7 @@ export default function Instances({ onUnauthorized }: { onUnauthorized: () => vo
             const active = selected === i.id;
             return (
               <button key={i.id} onClick={() => { setConnectNow(false); setSelected(i.id); }}
-                className={cn("relative mb-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition", active ? "bg-primary/10" : "hover:bg-muted/70")}>
+                className={cn("row-lazy relative mb-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition", active ? "bg-primary/10" : "hover:bg-muted/70")}>
                 {active && <motion.span layoutId="conn-active" className="absolute inset-y-3 left-0 w-1 rounded-full bg-gradient-to-b from-primary to-accent" />}
                 <div className="relative flex-none">
                   <div className={cn("grid size-10 place-items-center rounded-xl text-sm font-extrabold text-white",
@@ -113,7 +113,7 @@ export default function Instances({ onUnauthorized }: { onUnauthorized: () => vo
                     online ? "bg-success" : st.tone === "warning" ? "bg-warning" : st.tone === "danger" ? "bg-danger" : "bg-muted-foreground/60")} />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold">{i.name}</p>
+                  <p className="flex items-center gap-1.5 font-bold"><span className="truncate">{i.name}</span>{i.health && <span title={healthOf(i.health).label} aria-label={healthOf(i.health).label} role="img" className="flex-none"><HeartPulse className={cn("size-3.5", healthOf(i.health).icon)} /></span>}</p>
                   <p className="truncate text-xs text-muted-foreground">
                     {numberOf(i) ? "+" + numberOf(i) : tr("sem número", "no number")}{i.tenant ? ` · ${i.tenant}` : ""}
                   </p>
@@ -130,7 +130,7 @@ export default function Instances({ onUnauthorized }: { onUnauthorized: () => vo
       {/* detalhes */}
       <section className={cn("min-w-0 flex-1", !selected && "hidden lg:block")}>
         {selected ? (
-          <ConnectionDetail key={selected} id={selected} onBack={back} onChanged={load} startConnect={connectNow} />
+          <ConnectionDetail key={selected} id={selected} initial={all.find((i) => i.id === selected)} onBack={back} onChanged={load} startConnect={connectNow} />
         ) : (
           <div className="dot-bg grid h-full place-items-center">
             <Empty icon={<MousePointerClick className="size-6" />} title={tr("Selecione uma conexão", "Select a connection")}>

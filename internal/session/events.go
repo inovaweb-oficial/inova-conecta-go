@@ -19,7 +19,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// identity é o objeto "LID + número" de cada evento (docs/eventos.md, seção 3).
+// identity é o objeto "LID + número" de cada evento (docs/pt-BR/eventos.md, seção 3).
 type identity struct {
 	Chat   *party `json:"chat,omitempty"`
 	Sender *party `json:"sender,omitempty"`
@@ -44,6 +44,13 @@ type quotedData struct {
 type receiptData struct {
 	*events.Receipt
 	Identity identity `json:"identity"`
+}
+
+// viewOnceData é o "data" do evento ViewOnce: só quem mandou, onde e quando.
+type viewOnceData struct {
+	Info      types.MessageInfo
+	GroupData *types.GroupInfo `json:"groupData,omitempty"`
+	Identity  identity         `json:"identity"`
 }
 
 // forward publica os eventos da whatsmeow que fazem parte do contrato.
@@ -72,11 +79,36 @@ func (s *Session) forward(raw any) {
 		if state == "Delivered" || state == "Read" {
 			ids := append([]string(nil), evt.MessageIDs...)
 			s.goSafe("status das mensagens", func() {
-				if err := s.m.repo.UpdateStatus(s.m.ctx, s.id, ids, state); err != nil {
+				missing, err := s.m.repo.UpdateStatus(s.m.ctx, s.id, ids, state, evt.Timestamp)
+				// O recibo pode chegar antes de o envio terminar de gravar: tenta mais uma vez.
+				if len(missing) > 0 && err == nil && !evt.IsGroup {
+					select {
+					case <-s.m.ctx.Done():
+						return
+					case <-time.After(3 * time.Second):
+					}
+					_, err = s.m.repo.UpdateStatus(s.m.ctx, s.id, missing, state, evt.Timestamp)
+				}
+				if err != nil {
 					s.log.Warn("não foi possível atualizar o status das mensagens", "erro", err)
 				}
 			})
 		}
+
+	case *events.UndecryptableMessage:
+		// Visualização única: o WhatsApp não entrega o conteúdo aos aparelhos
+		// conectados, só avisa que chegou. Sai o aviso, sem o conteúdo.
+		if !isViewOnceNotice(evt) {
+			return
+		}
+		info := evt.Info
+		data := viewOnceData{Identity: s.identityOf(ctx, info)}
+		if info.IsGroup {
+			data.GroupData = s.groupInfo(ctx, info.Chat)
+		}
+		swapLID(&info)
+		data.Info = info
+		s.publish("ViewOnce", "", evt.Info.Chat, data)
 
 	case *events.ChatPresence:
 		chat := s.resolve(ctx, evt.Chat, types.JID{})
@@ -193,6 +225,35 @@ func (s *Session) forward(raw any) {
 	}
 }
 
+// isViewOnceNotice diz se é o aviso de uma mensagem de visualização única que
+// ficou só no celular. Status (stories) não entra.
+func isViewOnceNotice(evt *events.UndecryptableMessage) bool {
+	return evt.IsUnavailable && evt.UnavailableType == events.UnavailableTypeViewOnce &&
+		evt.Info.Chat.Server != types.BroadcastServer
+}
+
+// identityOf calcula a identidade LID + número da conversa e de quem mandou, com
+// os endereços originais (antes do swapLID).
+func (s *Session) identityOf(ctx context.Context, info types.MessageInfo) identity {
+	var id identity
+	if info.IsFromMe {
+		chat := s.resolve(ctx, info.Chat, info.RecipientAlt)
+		me := s.me()
+		id = identity{Chat: &chat, Sender: &me}
+	} else {
+		sender := s.resolve(ctx, info.Sender, info.SenderAlt)
+		chat := s.resolve(ctx, info.Chat, types.JID{})
+		if info.Chat.User == info.Sender.User && info.Chat.Server == info.Sender.Server {
+			chat = sender
+		}
+		id = identity{Chat: &chat, Sender: &sender}
+	}
+	if info.IsGroup {
+		id.Chat = &party{}
+	}
+	return id
+}
+
 func (s *Session) publishCall(ctx context.Context, name string, evt any, meta types.BasicCallMeta) {
 	s.publish(name, "", types.JID{}, withIdentity(evt, map[string]party{
 		"from":    s.resolve(ctx, meta.From, types.JID{}),
@@ -205,7 +266,15 @@ func (s *Session) handleMessage(ctx context.Context, evt *events.Message) {
 	if msg == nil {
 		return
 	}
-	// Status de contatos com "ignorar status" ligado: não monta nada (só a
+	s.noteActivity(ctx, evt.Info, msg)
+	// Story postado ou apagado pelo celular: evento próprio, com assinatura
+	// própria (STORY), para não virar conversa em quem só espera mensagens.
+	if isOwnStory(evt.Info, msg) {
+		if data, ok := s.buildMessageData(ctx, evt, msg); ok {
+			s.publish("Story", "", evt.Info.Chat, data)
+		}
+	}
+	// Status com "ignorar status" ligado: não monta nada (só a
 	// whatsmeow confirma o recebimento, sem atraso).
 	if p := s.profile.Load(); p != nil && p.Settings.IgnoreStatus && evt.Info.Chat.Server == types.BroadcastServer {
 		return
@@ -257,22 +326,7 @@ func (s *Session) buildMessageData(ctx context.Context, evt *events.Message, msg
 
 	// Identidade calculada com os endereços originais (antes da troca abaixo).
 	info := evt.Info
-	var id identity
-	if info.IsFromMe {
-		chat := s.resolve(ctx, info.Chat, info.RecipientAlt)
-		me := s.me()
-		id = identity{Chat: &chat, Sender: &me}
-	} else {
-		sender := s.resolve(ctx, info.Sender, info.SenderAlt)
-		chat := s.resolve(ctx, info.Chat, types.JID{})
-		if info.Chat.User == info.Sender.User && info.Chat.Server == info.Sender.Server {
-			chat = sender
-		}
-		id = identity{Chat: &chat, Sender: &sender}
-	}
-	if info.IsGroup {
-		id.Chat = &party{}
-	}
+	id := s.identityOf(ctx, info)
 
 	swapLID(&info)
 	out := *evt

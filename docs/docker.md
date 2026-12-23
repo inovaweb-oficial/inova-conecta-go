@@ -72,7 +72,7 @@ If the VPS already has Docker, skip this step.
 apt-get install -y git             # Ubuntu/Debian
 git clone https://github.com/inovaweb-oficial/inova-conecta-go.git /opt/inova-conecta-go-src
 cd /opt/inova-conecta-go-src
-git checkout v1.1.0                # the version you want to install
+git checkout v1.3.0                # the version you want to install
 ```
 
 ## 5. Create the configuration file (.env)
@@ -95,7 +95,6 @@ openssl rand -hex 32
 > Use `-hex`, not `-base64`. The PostgreSQL and RabbitMQ passwords go inside a connection
 > address, and Base64 may produce a `/`, which breaks that address: the service does not start.
 > If you choose your own passwords, use only letters and numbers.
-> (The comment in the `.env.example` of `v1.1.0` still mentions Base64: ignore it.)
 
 Open the file (`nano .env`) and fill in **at least**:
 
@@ -105,7 +104,7 @@ Open the file (`nano .env`) and fill in **at least**:
 | `TOKEN_ENCRYPTION_KEY` | encrypts each connection key in the database. **Never change it after use** and keep it in a password vault | (generated) |
 | `POSTGRES_PASSWORD` | internal database password | (generated) |
 | `RABBITMQ_PASSWORD` | internal RabbitMQ password | (generated) |
-| `VERSION` | installed version (becomes the image name) | `1.1.0` |
+| `VERSION` | installed version (becomes the image name) | `1.3.0` |
 
 The other fields already have good values. The ones most often changed:
 
@@ -148,7 +147,7 @@ again). Then:
 
 ```bash
 curl http://localhost:8095/health
-# {"database":"ok","panel":"index-....js","status":"ok","version":"1.1.0"}
+# {"database":"ok","panel":"index-....js","status":"ok","version":"1.3.0"}
 ```
 
 To see what the service is doing:
@@ -256,9 +255,9 @@ The panel also shows all of this: **Home** (summary), **Logs** (live), **Server*
 ```bash
 cd /opt/inova-conecta-go-src
 git fetch --tags
-git checkout v1.1.0              # the new version
+git checkout v1.3.0              # the new version
 cd deploy
-nano .env                         # VERSION=1.1.0
+nano .env                         # VERSION=1.3.0
 docker compose up -d --build inova-conecta
 ```
 
@@ -266,10 +265,33 @@ Only the service is recreated; the database and RabbitMQ keep running. Connectio
 back on their own, **without QR**, and an open panel updates itself to the new version.
 To roll back, do the same with the previous version.
 
+### From 1.1.0 to 1.3.0
+
+- **Using this repository:** the commands above also bring the new `docker-compose.yml` (with the backups volume) and
+  `rabbitmq.conf`. For RabbitMQ to read its new settings, also run `docker compose restart rabbitmq` (about 20 seconds).
+- **Using your own Compose with the Docker Hub image:** besides the tag, add the backups volume. Without it, recreating the
+  container deletes the backups:
+
+  ```yaml
+  services:
+    inova-conecta:
+      image: inovaweb/inova-conecta-go:1.3.0
+      volumes:
+        - backups:/backups
+  volumes:
+    backups:
+  ```
+
+- Nothing is required in `.env`. A leftover `HEARTBEAT_URL` line can be deleted.
+- The new `Story` and `ViewOnce` events are off: turn them on in the connection's **Events** section if your system uses them.
+
 ## 13. Backup
 
 What matters is in the database: connections and **session keys**. **Losing the database
 = pairing every number again.**
+
+The **Backup** tab of the panel already makes one every day at 03:00. To also keep it off the VPS, turn S3 on
+there or download it. By command:
 
 ```bash
 # backup (run it every day, e.g. with cron, and copy it off the VPS)
@@ -324,14 +346,14 @@ service:
 
 ```bash
 cd /opt/inova-conecta-go-src
-docker build --build-arg VERSION=1.1.0 -t inova-conecta-go:1.1.0 .
+docker build --build-arg VERSION=1.3.0 -t inova-conecta-go:1.3.0 .
 
 docker run -d --name inova_conecta_go --restart unless-stopped -p 8095:8095 \
   -e DATABASE_URL="postgres://user:password@db-host:5432/conecta?sslmode=disable" \
   -e GLOBAL_API_KEY="<generated key>" \
   -e TOKEN_ENCRYPTION_KEY="<generated key>" \
   -e AMQP_URL="amqp://user:password@rabbit-host:5672/" \
-  inova-conecta-go:1.1.0
+  inova-conecta-go:1.3.0
 ```
 
 Without `AMQP_URL`, events go only over webhook. The full list of variables is in

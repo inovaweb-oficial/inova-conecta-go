@@ -5,12 +5,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useLive } from "@/lib/live";
-import { AnimatePresence, motion } from "framer-motion";
 import {
-  AlertTriangle, ArrowLeft, Building2, CalendarClock, FlaskConical, Gauge, KeyRound, Loader2, LogOut, Phone, Plug, QrCode, Radio,
+  AlertTriangle, ArrowLeft, Building2, CalendarClock, FlaskConical, Gauge, HeartPulse, KeyRound, Loader2, LogOut, Pencil, Phone, Plug, QrCode, Radio,
   Save, Shield, SlidersHorizontal, Smartphone, Stethoscope, Trash2, Unplug, UserRound, Webhook,
 } from "lucide-react";
-import { api, EVENTS, isOnline, numberOf, statusOf, type Instance, type Settings } from "@/lib/api";
+import { api, EVENTS, healthOf, isOnline, numberOf, statusOf, type Instance, type Settings } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { fmtDateTime, tr } from "@/lib/i18n";
 import { Badge, Button, Field, Input, SecretField, Select, Switch, Tabs, Textarea, useConfirm, useToast } from "@/components/ui";
@@ -19,19 +18,23 @@ import ProxyFields, { emptyProxy, type ProxyForm } from "./ProxyFields";
 import { CodePane, QRPane } from "./ConnectDialog";
 import { TestPane } from "./TestPane";
 import DiagnosticsSection from "./DiagnosticsSection";
+import HealthSection from "./HealthSection";
+import RenameDialog from "./RenameDialog";
 
-type Section = "geral" | "diagnostico" | "conectar" | "eventos" | "opcoes" | "proxy" | "testar" | "perigo";
+type Section = "geral" | "saude" | "diagnostico" | "conectar" | "eventos" | "opcoes" | "proxy" | "testar" | "perigo";
 
-export default function ConnectionDetail({ id, onBack, onChanged, startConnect }: { id: string; onBack: () => void; onChanged: () => void; startConnect?: boolean }) {
-  const [inst, setInst] = useState<Instance | null>(null);
-  const [section, setSection] = useState<Section>("geral");
+export default function ConnectionDetail({ id, initial, onBack, onChanged, startConnect }: { id: string; initial?: Instance; onBack: () => void; onChanged: () => void; startConnect?: boolean }) {
+  const [inst, setInst] = useState<Instance | null>(initial ?? null);
+  const [section, setSection] = useState<Section>(startConnect ? "conectar" : "geral");
+  const [renaming, setRenaming] = useState(false);
   const toast = useToast();
 
   const load = useCallback(async () => {
     try { setInst(await api.get(id)); } catch (e) { toast((e as Error).message, "error"); onBack(); }
   }, [id, onBack, toast]);
 
-  useEffect(() => { setInst(null); setSection(startConnect ? "conectar" : "geral"); load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Abre com o que a lista já tem e confere no servidor em seguida (a tela é recriada a cada conexão: key={id}).
+  useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Tempo real: mudança nesta conexão (status, configuração) atualiza na hora.
   useLive(() => { api.get(id).then(setInst).catch(() => undefined); }, id);
   useEffect(() => {
@@ -54,6 +57,7 @@ export default function ConnectionDetail({ id, onBack, onChanged, startConnect }
   const st = statusOf(inst);
   const sections: { value: Section; label: string; icon: React.ReactNode }[] = [
     { value: "geral", label: tr("Visão geral", "Overview"), icon: <Gauge className="size-4" /> },
+    { value: "saude", label: tr("Saúde do número", "Number health"), icon: <HeartPulse className={cn("size-4", inst.health && healthOf(inst.health).icon)} /> },
     { value: "diagnostico", label: tr("Diagnóstico", "Diagnostics"), icon: <Stethoscope className="size-4" /> },
     ...(!online ? [{ value: "conectar" as Section, label: tr("Conectar", "Connect"), icon: <QrCode className="size-4" /> }] : []),
     { value: "eventos", label: tr("Eventos", "Events"), icon: <Webhook className="size-4" /> },
@@ -84,6 +88,10 @@ export default function ConnectionDetail({ id, onBack, onChanged, startConnect }
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="truncate text-xl font-extrabold">{inst.name}</h2>
+              <button type="button" onClick={() => setRenaming(true)} title={tr("Renomear conexão", "Rename connection")} aria-label={tr("Renomear conexão", "Rename connection")}
+                className="grid size-7 place-items-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground">
+                <Pencil className="size-3.5" />
+              </button>
               <Badge tone={st.tone} pulse={online}>{st.label}</Badge>
             </div>
             <p className="text-sm text-muted-foreground">
@@ -96,11 +104,12 @@ export default function ConnectionDetail({ id, onBack, onChanged, startConnect }
           <Tabs value={section} onChange={setSection} items={sections} />
         </div>
       </div>
+      <RenameDialog inst={inst} open={renaming} onClose={() => setRenaming(false)} onSaved={refreshAll} />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-6">
-        <AnimatePresence mode="wait">
-          <motion.div key={section} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} transition={{ duration: 0.15 }} className="max-w-5xl">
+          <div key={section} className="enter max-w-5xl">
             {section === "geral" && <Overview inst={inst} onChanged={refreshAll} />}
+            {section === "saude" && <HealthSection inst={inst} />}
             {section === "diagnostico" && <DiagnosticsSection inst={inst} onChanged={() => refreshAll()} />}
             {section === "conectar" && <ConnectSection inst={inst} />}
             {section === "eventos" && <EventsSection inst={inst} onSaved={refreshAll} />}
@@ -108,8 +117,7 @@ export default function ConnectionDetail({ id, onBack, onChanged, startConnect }
             {section === "proxy" && <ProxySection inst={inst} onSaved={refreshAll} />}
             {section === "testar" && <TestPane inst={inst} />}
             {section === "perigo" && <DangerSection inst={inst} onChanged={refreshAll} onDeleted={() => { onChanged(); onBack(); }} />}
-          </motion.div>
-        </AnimatePresence>
+          </div>
       </div>
     </div>
   );
@@ -281,7 +289,7 @@ function OptionsSection({ inst, onSaved }: { inst: Instance; onSaved: (i: Instan
       )}
       <Switch checked={s.readMessages} onChange={(v) => set("readMessages", v)} label={tr("Marcar como lidas", "Mark as read")} hint={tr("Marca como lidas as mensagens recebidas.", "Marks received messages as read.")} />
       <Switch checked={s.ignoreGroups} onChange={(v) => set("ignoreGroups", v)} label={tr("Ignorar grupos", "Ignore groups")} hint={tr("Não envia eventos de grupos.", "Does not send group events.")} />
-      <Switch checked={s.ignoreStatus} onChange={(v) => set("ignoreStatus", v)} label={tr("Ignorar status", "Ignore status")} hint={tr("Não envia eventos de status (stories).", "Does not send status (stories) events.")} />
+      <Switch checked={s.ignoreStatus} onChange={(v) => set("ignoreStatus", v)} label={tr("Ignorar status", "Ignore status")} hint={tr("Não envia os stories dos contatos. As visualizações dos seus continuam chegando.", "Does not send your contacts' stories. Views of your own still arrive.")} />
       <div className="px-2"><SaveBar busy={busy} onSave={save} label={tr("Salvar opções", "Save options")} /></div>
     </div>
   );

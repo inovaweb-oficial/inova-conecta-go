@@ -20,9 +20,11 @@ each event. The panel's **Reference** tab shows the same summary; examples are i
 
 Company and connection go into the name "clean": lowercase, no accents, only
 `a-z 0-9 _ -` (spaces become `-`), up to 40 characters each. The dot is only a separator.
-When a connection is renamed, new queues use the new name; the ID in the name and the
-company/connection name inside every event keep it traceable. Old queues are deleted only
-when empty, and all queues of a connection are deleted with it.
+When a connection (or its company) is renamed, the next events go to queues with the new name; the ID in
+the name and the company/connection name inside every event keep it traceable. The main queues are created
+**before** the `InstanceUpdated` notice goes to the webhook. The old queues stay, because they may hold events
+not read yet: finish reading them, and they are deleted together with the connection. **A system that reads
+queues by a fixed name must be updated after a rename**; one that finds them by the connection ID keeps working.
 
 ### Webhook
 
@@ -40,7 +42,7 @@ nothing chosen, the default is `MESSAGE`, `READ_RECEIPT`, `CONNECTION`, `QRCODE`
 
 | Subscription | Events published |
 |---|---|
-| `MESSAGE` | `Message` (every chat, including groups) |
+| `MESSAGE` | `Message` (every chat, including groups) and `ButtonClick` |
 | `SEND_MESSAGE` | `SendMessage` |
 | `READ_RECEIPT` | `Receipt` |
 | `CONNECTION` | `Connected`, `PairSuccess`, `Disconnected`, `LoggedOut`, `ConnectFailure`, `TemporaryBan`, `OfflineSyncCompleted`, `KeepAliveTimeout`, `KeepAliveRestored` |
@@ -50,16 +52,18 @@ nothing chosen, the default is `MESSAGE`, `READ_RECEIPT`, `CONNECTION`, `QRCODE`
 | `PRESENCE` | `Presence` |
 | `CHAT_PRESENCE` | `ChatPresence`, `Archive` |
 | `CALL` | `CallOffer`, `CallOfferNotice`, `CallAccept`, `CallTerminate`, `CallRelayLatency` |
-| `GROUP` | `GroupInfo`, `JoinedGroup` |
+| `GROUP` | `GroupInfo`, `JoinedGroup`. Without `MESSAGE`, `SEND_MESSAGE` or `READ_RECEIPT`, `GROUP` allows those events when they come from a group |
 | `LABEL` | `LabelEdit`, `LabelAssociationChat`, `LabelAssociationMessage` |
-| `NEWSLETTER` | `NewsletterJoin`, `NewsletterLeave` |
+| `NEWSLETTER` | `NewsletterJoin`, `NewsletterLeave` (and messages and receipts from channels, as in `GROUP`) |
 | `BUTTON_CLICK` | `ButtonClick` |
+| `STORY` | `Story` (a story posted or deleted from the phone) |
+| `VIEW_ONCE` | `ViewOnce` (notice of a view-once message, without the content) |
 
 `HISTORY_SYNC` and `USER_ABOUT` were removed: they are accepted and ignored.
 
 **Always over webhook, no subscription needed:** `InstanceUpdated` (configuration changed),
 `HistoryImport`, `HistoryMessages` and `HistoryContacts` (chat history import). See
-[section 4.9](#49-webhook-only-events).
+[section 4.10](#410-webhook-only-events).
 
 ## 2. Envelope (every event)
 
@@ -204,7 +208,18 @@ The service never generates QR codes endlessly (limit `QR_MAX_CODES`, at most 4)
 | `ButtonClick` | `{ buttonId, buttonText, type, paramsJSON, phone, jid, pushName, messageId, chat, fromMe }`, `type` ∈ `buttons_response`, `list_response`, `template_button_reply`, `native_flow_response` |
 | `LabelEdit`, `LabelAssociationChat`, `LabelAssociationMessage`, `NewsletterJoin`, `NewsletterLeave` | the raw whatsmeow event |
 
-### 4.9 Webhook-only events
+### 4.9 Stories and view-once
+
+Both are **off** by default: subscribe to `STORY` and `VIEW_ONCE` to receive them.
+
+| Event | `data` |
+|---|---|
+| `Story` | same as `Message`, with `Chat` = `status@broadcast` and `IsFromMe: true`: a story the account itself posted from the phone. Deleted from the phone: `protocolMessage` type 0 (`REVOKE`) with `key.ID` = the deleted story. It arrives even with "Ignore status" on, never brings your contacts' stories and does not repeat those posted through `/send/story` |
+| `ViewOnce` | `{ Info, identity, groupData? }`: a view-once message arrived. No content, and no way to know if it is a photo, video or audio: it only opens on the phone |
+
+The views of a story arrive in `Receipt` with `Chat` = `status@broadcast` and `state: "Read"`; the viewer is in `identity.sender`.
+
+### 4.10 Webhook-only events
 
 | Event | `data` |
 |---|---|
@@ -221,7 +236,7 @@ The service never generates QR codes endlessly (limit `QR_MAX_CODES`, at most 4)
 | Text with link preview | `extendedTextMessage` (`MediaType: url`) |
 | Image | `imageMessage` (`caption`, `mimetype`, `URL`, `directPath`, `mediaKey`) |
 | Video / GIF | `videoMessage` (`gifPlayback`) |
-| Round video (PTV) | `ptvMessage` (same fields as `videoMessage`; the InovaWeb arm shows it round) |
+| Round video (PTV) | `ptvMessage` (same fields as `videoMessage`) |
 | Audio / voice note | `audioMessage` (`ptt: true` = voice) |
 | Document | `documentMessage` (`fileName`, `caption`); a document with caption is already unwrapped |
 | Sticker | `stickerMessage` (`isAnimated`) |
@@ -237,6 +252,6 @@ The service never generates QR codes endlessly (limit `QR_MAX_CODES`, at most 4)
 | Business template | `templateMessage` |
 | Reply to a status | `contextInfo.remoteJID = status@broadcast`, media in `contextInfo.quotedMessage` |
 | Forwarded / quoted | `contextInfo.isForwarded` / `contextInfo.stanzaID` |
-| View once | unwrapped by whatsmeow (`IsViewOnce`) |
+| View once | normally only the notice arrives: `ViewOnce` event, without content. If the content comes, unwrapped by whatsmeow (`IsViewOnce`) |
 
 For any media, `mediaKey` + (`directPath` or `URL`) are enough to download it.

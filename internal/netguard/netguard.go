@@ -192,12 +192,17 @@ func control(_, address string, _ syscall.RawConn) error {
 // maxRedirects é quantos redirecionamentos um download segue.
 const maxRedirects = 5
 
+// Dialer abre conexões com a mesma conferência do Client (ex.: servidor de e-mail).
+func Dialer() *net.Dialer {
+	return &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second, Control: control}
+}
+
 // Client devolve um cliente HTTP que só fala com a internet pública (e com as
 // redes liberadas). followRedirects=false devolve a resposta do redirecionamento
 // sem segui-lo (webhook). Variáveis HTTP_PROXY do ambiente são ignoradas, para
 // a conferência valer sempre sobre o destino real.
 func Client(timeout time.Duration, followRedirects bool) *http.Client {
-	dialer := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second, Control: control}
+	dialer := Dialer()
 	transport := &http.Transport{
 		Proxy:                 nil,
 		DialContext:           dialer.DialContext,

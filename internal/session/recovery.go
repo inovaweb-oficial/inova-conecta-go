@@ -47,7 +47,7 @@ func (m *Manager) restartLater(id, reason string) {
 }
 
 func (m *Manager) restartNow(id string) {
-	if m.ctx.Err() != nil || m.get(id) != nil {
+	if m.ctx.Err() != nil || m.Paused() || m.get(id) != nil {
 		return // desligando, ou alguém já reconectou
 	}
 	inst, err := m.repo.Get(m.ctx, id)

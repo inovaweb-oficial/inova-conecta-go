@@ -33,7 +33,8 @@ Every document has a Brazilian Portuguese version in `docs/pt-BR/`. Answer the u
    is useless without it.
 4. **`GLOBAL_API_KEY` needs at least 32 characters.** Never write keys or passwords in files that go
    to git, in docs or in chat logs.
-5. **Back up PostgreSQL every day** (`pg_dump -Fc`, copy outside the server). It holds the sessions:
+5. **Keep a daily backup outside the server.** The panel's **Backup** tab makes one every day: turn on S3 there or
+   copy it out, and keep `/backups` on a volume (the Compose in `deploy/` does). The database holds the sessions:
    losing it means pairing every number again with a QR code.
 6. **Put HTTPS in front** (Caddy, Nginx or Traefik) and set `TRUSTED_PROXIES` to the proxy IP, so the
    failed-attempt limit sees each client's real IP.
@@ -83,6 +84,6 @@ Full explanation: [docs/production.md, RabbitMQ settings](docs/production.md#rab
 - Go 1.27 (`go vet ./... && go test ./...`) and the panel in `web/` (`npm ci && npm run build`).
 - Every new route or event goes into `docs/api.md` and its pt-BR version, the panel **Reference** and
   `openapi.json` (`web/scripts/gen-openapi.mjs`). Details in [CONTRIBUTING.md](CONTRIBUTING.md).
-- Keep the credit "© 2026 InovaWeb · Desenvolvido por InovaWeb" visible in the panel and do not present
+- Keep the credit "© 2027 InovaWeb · Desenvolvido por InovaWeb" visible in the panel and do not present
   a modified version as the official one ([NOTICE](NOTICE)).
 - Commits, changelog and release notes in English.

@@ -33,7 +33,8 @@ services:
       - conecta_net
     # Sem porta publicada: só o serviço fala com o banco, pela rede interna.
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      # $$: lê as variáveis de dentro do contêiner (as do environment acima).
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -129,21 +130,26 @@ services:
       # Proxy na frente (HAProxy, Nginx...): IP dele, para o serviço ver o IP real
       # do cliente no limite de tentativas. Vazio: usa o IP da conexão.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
-      # Sinal de vida anônimo (código da instalação, versão e o e-mail opcional).
-      # Vazio = servidor de licenças do projeto; off = desligado.
-      HEARTBEAT_URL: ${HEARTBEAT_URL:-}
       FFMPEG_PATH: ffmpeg
+      BACKUP_DIR: /backups
       TZ: ${TZ:-America/Sao_Paulo}
       # O Go segura a memória abaixo deste valor (deixe ~10% abaixo do limite).
       GOMEMLIMIT: ${CONECTA_GOMEMLIMIT:-1800MiB}
     networks:
       - conecta_net
     # Dá tempo de fechar a API e desligar as conexões sem perder a sessão.
+    # Backups automáticos do banco (aba Backup do painel).
+    volumes:
+      - conecta_backups:/backups
     stop_grace_period: 30s
     deploy:
       resources:
         limits:
           memory: ${CONECTA_MEMORY:-2g}
+
+volumes:
+  conecta_backups:
+    name: inova_conecta_backups
 
 networks:
   conecta_net:

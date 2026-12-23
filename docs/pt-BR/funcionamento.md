@@ -2,7 +2,7 @@
 
 **[English](../how-it-works.md)** · **Português (Brasil)**
 
-Comportamento por dentro: arquitetura, regras de conexão, status, chaves, a regra LID + número e o histórico das fases. A referência das rotas e dos eventos está em [api.md](api.md); a operação em produção, em [producao.md](producao.md).
+Comportamento por dentro: arquitetura, regras de conexão, status, chaves, a regra LID + número e como funcionam a saúde do número, os alertas e o backup. A referência das rotas e dos eventos está em [api.md](api.md); a operação em produção, em [producao.md](producao.md).
 
 ## Como funciona
 
@@ -24,8 +24,8 @@ Seu sistema ──HTTP──► Inova Conecta Go ──► whatsmeow ──► s
 4. **Outra conexão com a mesma sessão** (`replaced`): esta para e não briga com a outra.
 5. **Desligar o serviço** (SIGTERM) fecha as conexões sem mudar nada: na próxima subida elas voltam.
 6. **Eventos não se perdem:** o servidor só recebe o "recebido" de uma mensagem depois que o evento foi publicado (`SynchronousAck`). RabbitMQ ou webhook fora: o evento vai para a fila de saída no Postgres (`ic_outbox`) e é entregue quando o destino voltar, **na mesma ordem**, destino por destino (descarta só depois de 7 dias no RabbitMQ e 24 h no webhook).
-7. **Como o aparelho se apresenta:** no pareamento, como navegador Chrome, com o nome `DEVICE_NAME` (o que aparece em "Aparelhos conectados") e a versão do WhatsApp Web da biblioteca. No login vai o padrão da whatsmeow, sem alterar nada. Os dados do pareamento só valem para aparelhos pareados depois dessa mudança (14/12/2026).
-8. **Erro `500 / biz vname fetch error` no login:** é uma falha **dentro do servidor** do WhatsApp ao buscar o nome comercial de conta Business (chega 15 a 30 s depois do login). A biblioteca trata como passageira e tenta de novo, com espera crescente; não há ação do nosso lado. Em 14/12 durou das 01:20 às 03:11 com a conta de teste e voltou sozinha.
+7. **Como o aparelho se apresenta:** no pareamento, como navegador Chrome, com o nome `DEVICE_NAME` (o que aparece em "Aparelhos conectados") e a versão do WhatsApp Web da biblioteca. No login vai o padrão da whatsmeow, sem alterar nada.
+8. **Erro `500 / biz vname fetch error` no login:** é uma falha **dentro do servidor** do WhatsApp ao buscar o nome comercial de conta Business (chega 15 a 30 s depois do login). A biblioteca trata como passageira e tenta de novo, com espera crescente; não há ação do nosso lado.
 
 ### Status
 
@@ -52,22 +52,15 @@ Cabeçalho `apikey: <chave>` (ou `Authorization: Bearer <chave>`).
 
 - **Chave global** (`GLOBAL_API_KEY`, definida no Docker Compose, mínimo de 32 caracteres): acesso total, inclusive criar, listar e apagar conexões. Não vale no MCP.
 - **Chave do MCP**: gerada no painel (aba **Servidor**), só para o `/mcp`; guardada como hash, revogável sem reiniciar.
-- **Chave da conexão**: informada ao criar (como o braço do InovaWeb faz) ou gerada. No banco ficam o **hash sha256** (para conferir) e uma **cópia criptografada** com AES-256-GCM (`TOKEN_ENCRYPTION_KEY`), porque o webhook manda a chave em texto no campo `instanceToken`, como a Evolution Go. Vale apenas para as rotas `/instances/{id}/...` daquela conexão.
+- **Chave da conexão**: informada ao criar ou gerada. No banco ficam o **hash sha256** (para conferir) e uma **cópia criptografada** com AES-256-GCM (`TOKEN_ENCRYPTION_KEY`), porque o webhook manda a chave em texto no campo `instanceToken`, como a Evolution Go. Vale apenas para as rotas `/instances/{id}/...` daquela conexão.
 
-## Plano em fases
+## Saúde, alertas e backup
 
-| Fase | Situação | Entrega |
-|---|---|---|
-| 0. Prova de conceito | feita e testada com aparelho real | conectar por QR, receber e enviar texto |
-| 1. Gerente de sessões | feita e testada com aparelho real (falta testar o pareamento por código) | várias conexões, sessão no Postgres, QR e código, reconexão, reconectar tudo na subida, limite de QR, chave global e chave por conexão |
-| 2. Eventos de saída | feita e testada com aparelho real (texto, mídias, localização, contato, reação, edição, apagada, citação, recibos, grupo) | mensagens, recibos e status de conexão publicados em RabbitMQ e webhook, sem perder mensagem, no formato que o braço do InovaWeb já lê. **Contrato completo em [docs/eventos.md](eventos.md)**. Regra LID + número (abaixo). Filas com nome descritivo `<empresa>.<conexão>.<id>.<evento>` e empresa + nome da conexão dentro de cada evento |
-| 3. API de envio | feita e testada no ar (3a, 3b e 3c: rotas /instance, /send/* incluindo botões e carrossel (lista fora: não aparece no iPhone), /message, /user no formato da Evolution Go, ver [docs/eventos.md](eventos.md) seção 8; botões no formato que o servidor aceita hoje, diferente do da Evolution) | mídia, figurinha, localização, contato, reação, editar, apagar, marcar como lida, presença, checar número, foto de perfil |
-| 4. Painel web | feita (em `/painel/`: React + Magic UI embutido no binário, com organização própria: abas no topo + menu da conta; Conexões em lista e detalhes por seções; Explorar API com Ctrl+K e histórico; Referência em 3 colunas com exemplos em cURL/JS/Python e OpenAPI; proxy por conexão na API). **Diagnóstico e MCP** (14/12/2026): rotas de logs, histórico de status (7 dias), diagnóstico da conexão, fila de saída, status do servidor, reconectar e testar webhook; aba Logs e seção Diagnóstico no painel; servidor **MCP** em `/mcp` para IA operar tudo (liga/desliga e só leitura pelo painel na aba MCP, ao lado de Conexões, na hora e gravado no banco; `MCP_ENABLED` é só o valor inicial), com chave global ou da conexão e confirmação em dois passos nas ações destrutivas ([docs/api.md, seção 12](api.md#12-mcp-ia-operando-o-servidor)). **Chat fora por decisão** (14/12/2026): o serviço não guarda nem mostra histórico de mensagens: só repassa as mensagens por webhook e RabbitMQ, como a Evolution Go, e quem guarda as conversas é o sistema que consome a API (no caso, o InovaWeb) | a pessoa entra com a URL da API e a chave global; vê as conexões, conecta (QR ou código), configura e faz tudo o que a API faz. **Funciona sozinho, sem o InovaWeb**: criar uma conexão completa pelo painel (nome, empresa/tenant, chave), colocar a URL do webhook, escolher os eventos, ligar o RabbitMQ e configurar tudo por ali. **Telas detalhadas em [docs/painel.md](painel.md)** (login com URL + GLOBAL_API_KEY, cartões com busca, nova conexão com token/proxy, engrenagem com informações/webhook/avançadas/zona de perigo, QR na tela) |
-| 5. Operação | feita e testada localmente com o Compose (14/12/2026): `deploy/` com serviço + Postgres 19 + RabbitMQ 4.4, versões exatas, saúde, limites de memória, logs rotativos, portas do RabbitMQ só locais por padrão; `/health` confere o banco; `/metrics` no formato do Prometheus (com `METRICS_KEY` própria); `LOG_FORMAT=json`; RabbitMQ ligado e conferido desde a subida. Falta subir numa VPS de verdade | Docker Compose de produção, métricas, logs leves, roteiro de troca ([docs/producao.md](producao.md)) |
-| 6. Manutenção | contínua | rotina para atualizar a whatsmeow (subir versão, testar, publicar) |
-| Futura | depois de publicar | **acesso por e-mail**: antes de usar, a pessoa informa o e-mail, recebe um código e valida. Exige **aviso de privacidade (LGPD)**: quais dados, para quê, por quanto tempo e como pedir exclusão |
+- **Saúde do número** (`internal/health`): uma conta a cada 5 minutos, por conexão, comparada com o normal daquele número. Guarda só contagens e um código embaralhado de cada contato, nunca o texto.
+- **Alertas** (`internal/alerts`): Telegram, e-mail e webhook. O que não conseguiu sair espera no banco e é tentado por 24 horas.
+- **Backup** (`internal/backup`): cópia do banco inteiro, criptografada com a `TOKEN_ENCRYPTION_KEY`, em `BACKUP_DIR` e, se quiser, no S3. A restauração troca o banco na subida, antes de abrir as conexões.
 
-### Fase 2: regra LID + número em todo evento
+## Regra LID + número em todo evento
 
 A mesma pessoa pode aparecer por dois endereços: o **LID** (identificador interno, ex.: `10000000000001@lid`) e o **número de telefone** (ex.: `5511999999999@s.whatsapp.net`). Todo evento enviado ao sistema que consome a API traz **sempre os dois campos** para cada pessoa envolvida (conversa, remetente, destinatário, participante de grupo):
 

@@ -86,11 +86,11 @@ jobs:
         run: |
           docker network create ci
           docker run -d --name db --network ci -e POSTGRES_USER=conecta -e POSTGRES_PASSWORD=ci-only postgres:19.0-alpine3.25
-          docker run -d --name app --network ci --restart on-failure -p 8095:8095 \
+          docker run -d --name app --network ci --restart on-failure -p 8095:8095 --add-host telemetria.inovaweb.com.br:127.0.0.1 \
             -e DATABASE_URL="postgres://conecta:ci-only@db:5432/conecta?sslmode=disable" \
             -e GLOBAL_API_KEY="$(openssl rand -hex 32)" \
             -e TOKEN_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
-            -e HEARTBEAT_URL=off inova-conecta-go:ci
+            inova-conecta-go:ci
           for i in $(seq 1 30); do
             if curl -fsS http://localhost:8095/health; then exit 0; fi
             sleep 2

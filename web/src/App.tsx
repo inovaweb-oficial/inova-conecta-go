@@ -3,9 +3,9 @@
 // Instagram: @ddgrique
 // Site: https://conectago.inovaweb.com.br
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bot, ChevronDown, ShieldCheck, Compass, LayoutDashboard, LibraryBig, LogOut, Monitor, Moon, ScrollText, Server, Smartphone, Sun } from "lucide-react";
+import { BellRing, Bot, ChevronDown, DatabaseBackup, ShieldCheck, Compass, LayoutDashboard, LibraryBig, LogOut, Monitor, Moon, ScrollText, Server, Smartphone, Sun } from "lucide-react";
 import { auth, health, setupEmail } from "@/lib/api";
 import { myBuildID, onReconnected, startLive } from "@/lib/live";
 import { cn } from "@/lib/utils";
@@ -15,21 +15,54 @@ import { NewsEmail } from "@/components/NewsEmail";
 import { Credits } from "@/components/Credits";
 import { LanguagePicker } from "@/components/LanguagePicker";
 import { tr } from "@/lib/i18n";
-import Dashboard from "@/pages/Dashboard";
-import Instances from "@/pages/Instances";
-import ApiTester from "@/pages/ApiTester";
-import ApiDocs from "@/pages/ApiDocs";
-import Logs from "@/pages/Logs";
-import ServerSettings from "@/pages/ServerSettings";
-import Security from "@/pages/Security";
 
-export type Page = "dashboard" | "conexoes" | "logs" | "explorar" | "referencia" | "mcp" | "seguranca";
+// Cada página é um arquivo separado: o painel abre baixando só o necessário e
+// busca os outros logo depois, com o navegador livre (preloadPages).
+const FILES = {
+  dashboard: () => import("@/pages/Dashboard"),
+  conexoes: () => import("@/pages/Instances"),
+  mcp: () => import("@/pages/ServerSettings"),
+  seguranca: () => import("@/pages/Security"),
+  alertas: () => import("@/pages/Alerts"),
+  backup: () => import("@/pages/Backup"),
+  logs: () => import("@/pages/Logs"),
+  explorar: () => import("@/pages/ApiTester"),
+  referencia: () => import("@/pages/ApiDocs"),
+};
+
+// O serviço foi atualizado com o painel aberto: o arquivo antigo não existe
+// mais. Recarrega uma vez para pegar a versão nova.
+function outdated(e: unknown): Promise<never> {
+  const key = "inova-conecta-recarga", before = Number(sessionStorage.getItem(key) || 0);
+  if (Date.now() - before < 30000) throw e;
+  sessionStorage.setItem(key, String(Date.now()));
+  location.reload();
+  return new Promise(() => undefined);
+}
+
+const Dashboard = lazy(() => FILES.dashboard().catch(outdated));
+const Instances = lazy(() => FILES.conexoes().catch(outdated));
+const ServerSettings = lazy(() => FILES.mcp().catch(outdated));
+const Security = lazy(() => FILES.seguranca().catch(outdated));
+const Alerts = lazy(() => FILES.alertas().catch(outdated));
+const Backup = lazy(() => FILES.backup().catch(outdated));
+const Logs = lazy(() => FILES.logs().catch(outdated));
+const ApiTester = lazy(() => FILES.explorar().catch(outdated));
+const ApiDocs = lazy(() => FILES.referencia().catch(outdated));
+
+async function preloadPages() {
+  for (const load of Object.values(FILES)) await load().catch(() => undefined);
+}
+
+export type Page = "dashboard" | "conexoes" | "logs" | "explorar" | "referencia" | "mcp" | "seguranca" | "alertas" | "backup";
 
 const NAV = (): { page: Page; label: string; icon: React.ReactNode }[] => [
   { page: "dashboard", label: tr("Início", "Home"), icon: <LayoutDashboard className="size-4" /> },
   { page: "conexoes", label: tr("Conexões", "Connections"), icon: <Smartphone className="size-4" /> },
   { page: "mcp", label: tr("Servidor", "Server"), icon: <Bot className="size-4" /> },
   { page: "seguranca", label: tr("Segurança", "Security"), icon: <ShieldCheck className="size-4" /> },
+  { page: "alertas", label: tr("Alertas", "Alerts"), icon: <BellRing className="size-4" /> },
+  { page: "backup", label: "Backup", icon: <DatabaseBackup className="size-4" /> },
   { page: "logs", label: "Logs", icon: <ScrollText className="size-4" /> },
   { page: "explorar", label: tr("Explorar API", "Explore API"), icon: <Compass className="size-4" /> },
   { page: "referencia", label: tr("Referência", "Reference"), icon: <LibraryBig className="size-4" /> },
@@ -52,6 +85,7 @@ function applyTheme(t: Theme) {
 export default function App() {
   const [logged, setLogged] = useState(!!auth.get());
   const [page, setPage] = useState<Page>(pageFromHash());
+  const shown = useDeferredValue(page); // a aba marca na hora; o conteúdo troca quando estiver pronto
   const [version, setVersion] = useState("");
   // Tela de boas-vindas (e-mail opcional): só enquanto ninguém respondeu.
   // null = ainda conferindo; falhou = segue para o login.
@@ -69,6 +103,12 @@ export default function App() {
   }, []);
 
   const [newPanel, setNewPanel] = useState(false);
+
+  useEffect(() => {
+    if (!logged) return;
+    const t = setTimeout(preloadPages, 800);
+    return () => clearTimeout(t);
+  }, [logged]);
 
   useEffect(() => {
     if (logged) health().then((h) => setVersion(h.version)).catch(() => setVersion(""));
@@ -120,8 +160,7 @@ export default function App() {
                 className={cn("relative flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-semibold transition xl:px-4",
                   page === n.page ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
                 {page === n.page && (
-                  <motion.span layoutId="topnav" className="absolute inset-0 rounded-full bg-gradient-to-r from-primary to-accent shadow-md shadow-primary/30"
-                    transition={{ type: "spring", stiffness: 480, damping: 36 }} />
+                  <span className="enter absolute inset-0 rounded-full bg-gradient-to-r from-primary to-accent shadow-md shadow-primary/30" />
                 )}
                 <span className="relative flex items-center gap-2">{n.icon}<span className="hidden lg:inline">{n.label}</span></span>
               </button>
@@ -139,18 +178,20 @@ export default function App() {
         </div>
       )}
 
-      <main className={cn("min-h-0 flex-1", page === "conexoes" || page === "explorar" || page === "referencia" || page === "logs" ? "overflow-hidden" : "overflow-y-auto dot-bg")}>
-        <AnimatePresence mode="wait">
-          <motion.div key={page} className="h-full" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
-            {page === "dashboard" && <Dashboard go={go} onUnauthorized={logout} />}
-            {page === "conexoes" && <Instances onUnauthorized={logout} />}
-            {page === "logs" && <Logs />}
-            {page === "mcp" && <ServerSettings />}
-            {page === "seguranca" && <Security />}
-            {page === "explorar" && <ApiTester />}
-            {page === "referencia" && <ApiDocs />}
-          </motion.div>
-        </AnimatePresence>
+      <main className={cn("min-h-0 flex-1", shown === "conexoes" || shown === "explorar" || shown === "referencia" || shown === "logs" ? "overflow-hidden" : "overflow-y-auto dot-bg")}>
+        <Suspense fallback={null}>
+          <div key={shown} className="enter h-full">
+            {shown === "dashboard" && <Dashboard go={go} onUnauthorized={logout} />}
+            {shown === "conexoes" && <Instances onUnauthorized={logout} />}
+            {shown === "logs" && <Logs />}
+            {shown === "mcp" && <ServerSettings />}
+            {shown === "seguranca" && <Security />}
+            {shown === "alertas" && <Alerts />}
+            {shown === "backup" && <Backup />}
+            {shown === "explorar" && <ApiTester />}
+            {shown === "referencia" && <ApiDocs />}
+          </div>
+        </Suspense>
       </main>
 
       <footer className="flex flex-none flex-wrap items-center justify-center gap-x-6 gap-y-1 border-t border-border bg-card/60 px-4 py-1.5">

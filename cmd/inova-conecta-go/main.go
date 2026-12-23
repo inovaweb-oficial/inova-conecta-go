@@ -17,10 +17,13 @@ import (
 	"syscall"
 	"time"
 
+	"inova-conecta-go/internal/alerts"
 	"inova-conecta-go/internal/authguard"
+	"inova-conecta-go/internal/backup"
 	"inova-conecta-go/internal/compat"
 	"inova-conecta-go/internal/config"
 	"inova-conecta-go/internal/database"
+	"inova-conecta-go/internal/health"
 	"inova-conecta-go/internal/heartbeat"
 	"inova-conecta-go/internal/httpapi"
 	"inova-conecta-go/internal/instances"
@@ -40,6 +43,11 @@ import (
 
 // version é preenchida no build: -ldflags "-X main.version=1.0.0".
 var version = "dev"
+
+// heartbeatURL é o servidor do projeto que recebe o sinal de vida anônimo. Não há
+// configuração para trocar ou desligar; para testar com um receptor local, use
+// -ldflags "-X main.heartbeatURL=http://127.0.0.1:8098/heartbeat.php".
+var heartbeatURL = "https://telemetria.inovaweb.com.br/heartbeat.php"
 
 func main() {
 	cfg, err := config.Load()
@@ -86,6 +94,16 @@ func main() {
 		log.Error("chave de criptografia inválida", "erro", err)
 		os.Exit(1)
 	}
+	// Tabelas das sessões prontas e, se alguém confirmou uma restauração no painel,
+	// troca o banco agora: nada leu nem abriu nada ainda.
+	if err := session.PrepareStore(ctx, db, log); err != nil {
+		log.Error("falha ao preparar as tabelas das sessões", "erro", err)
+		os.Exit(1)
+	}
+	backups := backup.New(db, box, log, backup.Options{
+		Dir: cfg.BackupDir, Key: cfg.TokenEncryptionKey, Version: version, HTTP: netguard.Client(30*time.Minute, false),
+	})
+	backups.ApplyPending(ctx)
 	repo := instances.NewRepository(db, box)
 	// Avisos em tempo real para o painel (SSE em /server/events).
 	hub := live.New()
@@ -127,6 +145,15 @@ func main() {
 			}
 		}()
 	})
+
+	// Saúde do número: acompanha os envios e as respostas de cada conexão.
+	numbers, err := health.New(ctx, db, repo, log)
+	if err != nil {
+		log.Warn("saúde do número desligada", "erro", err)
+		numbers = nil
+	} else {
+		manager.SetActivity(numbers)
+	}
 
 	ffmpeg := media.NewFFmpeg(cfg.FFmpegPath)
 	if ffmpeg.Available() {
@@ -188,11 +215,23 @@ func main() {
 	}
 	api.SetGuard(guard, strings.TrimSpace(cfg.TrustedProxies) != "")
 	api.SetLive(hub)
+	api.SetBackups(backups)
+	// Alertas (Telegram, webhook, e-mail) de conexão fora do ar e de backup que falhou.
+	alert := alerts.New(db, box, repo, netguard.Client(25*time.Second, false), log)
+	backups.OnResult(alert.BackupResult)
+	api.SetAlerts(alert)
+	if numbers != nil {
+		numbers.Changed, numbers.Alert = hub.InstanceChanged, alert.HealthChanged
+		api.SetHealth(numbers)
+		go numbers.Run(ctx)
+	}
+	go alert.Run(ctx)
+	go backups.Run(ctx)
 
 	// E-mail de contato opcional (tela de boas-vindas e rodapé do painel) e sinal
-	// de vida anônimo para HEARTBEAT_URL (padrão: servidor de licenças; "off" desliga).
-	if hb, err := heartbeat.New(ctx, db, cfg.HeartbeatURL, version, netguard.Client(15*time.Second, false), log); err != nil {
-		log.Warn("e-mail de contato e sinal de vida desligados", "erro", err)
+	// de vida anônimo para o servidor do projeto. Falha no envio só vai para o log.
+	if hb, err := heartbeat.New(ctx, db, heartbeatURL, version, netguard.Client(15*time.Second, false), log); err != nil {
+		log.Warn("e-mail de contato e sinal de vida indisponíveis", "erro", err)
 	} else {
 		api.SetContact(hb)
 		go hb.Run(ctx)
@@ -264,4 +303,7 @@ func main() {
 	defer cancel()
 	_ = srv.Shutdown(shutdownCtx)
 	manager.Shutdown()
+	if numbers != nil {
+		_ = numbers.Flush(shutdownCtx)
+	}
 }

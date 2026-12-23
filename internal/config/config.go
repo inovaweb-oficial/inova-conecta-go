@@ -51,6 +51,8 @@ type Config struct {
 	MediaMaxMB int
 	// Executável do ffmpeg (áudio de voz, figurinha, prévia de vídeo).
 	FFmpegPath string
+	// BackupDir guarda os backups do banco (monte um volume nela).
+	BackupDir string
 	// Painel web em /painel/ (padrão: ligado).
 	PanelEnabled bool
 	// Servidor MCP em /mcp para IA operar as conexões (padrão: desligado).
@@ -79,10 +81,6 @@ type Config struct {
 	// Proxies de confiança na frente do serviço (HAProxy, Nginx...): CIDRs ou IPs.
 	// Só deles o IP real do cliente é lido de X-Forwarded-For / X-Real-IP.
 	TrustedProxies string
-	// Endereço que recebe o sinal de vida anônimo (código da instalação, versão
-	// e o e-mail de contato opcional). Padrão: o servidor de licenças do projeto
-	// (DefaultHeartbeatURL). "off" (ou false, 0, none) desliga: nada é enviado.
-	HeartbeatURL string
 }
 
 // MaxQRCodes é o teto de QR codes por pareamento: depois do 4º sem leitura, a
@@ -108,6 +106,7 @@ func Load() (Config, error) {
 		QueueNaming:           strings.ToLower(env("QUEUE_NAMING", "descriptive")),
 		CheckUserExists:       strings.ToLower(env("CHECK_USER_EXISTS", "true")) != "false",
 		FFmpegPath:            env("FFMPEG_PATH", "ffmpeg"),
+		BackupDir:             env("BACKUP_DIR", "backups"),
 		PanelEnabled:          strings.ToLower(env("PANEL_ENABLED", "true")) != "false",
 		MCPEnabled:            strings.ToLower(env("MCP_ENABLED", "false")) == "true",
 		MCPReadOnly:           strings.ToLower(env("MCP_READONLY", "false")) == "true",
@@ -118,7 +117,6 @@ func Load() (Config, error) {
 		OutboundAllowNetworks: os.Getenv("OUTBOUND_ALLOW_NETWORKS"),
 		OutboundProtection:    strings.ToLower(env("OUTBOUND_PROTECTION", "false")) == "true",
 		TrustedProxies:        os.Getenv("TRUSTED_PROXIES"),
-		HeartbeatURL:          heartbeatURL(os.Getenv("HEARTBEAT_URL")),
 	}
 	if c.QueueNaming != "classic" && c.QueueNaming != "descriptive" {
 		return c, errors.New(`QUEUE_NAMING precisa ser "classic" ou "descriptive"`)
@@ -170,21 +168,6 @@ func Load() (Config, error) {
 		c.QRMaxCodesRequested, c.QRMaxCodes = c.QRMaxCodes, MaxQRCodes
 	}
 	return c, nil
-}
-
-// DefaultHeartbeatURL é o servidor de licenças do projeto (recebe o sinal de vida).
-const DefaultHeartbeatURL = "https://telemetria.inovaweb.com.br/heartbeat.php"
-
-// heartbeatURL: vazio = padrão; off/false/0/none/disabled = desligado ("").
-func heartbeatURL(v string) string {
-	v = strings.TrimSpace(v)
-	switch strings.ToLower(v) {
-	case "":
-		return DefaultHeartbeatURL
-	case "off", "false", "0", "none", "disabled":
-		return ""
-	}
-	return v
 }
 
 func env(key, def string) string {

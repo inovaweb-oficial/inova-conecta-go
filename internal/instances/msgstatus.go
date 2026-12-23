@@ -22,30 +22,32 @@ type MessageStatus struct {
 	Source    string `json:"source"`
 }
 
-// SaveSent grava a mensagem enviada com status "Sent".
-func (r *Repository) SaveSent(ctx context.Context, instanceID, messageID, chat, source string) error {
+// SaveSent grava a mensagem enviada com status "Sent". counted: entra na conta
+// da saúde do número (conteúdo novo para uma pessoa).
+func (r *Repository) SaveSent(ctx context.Context, instanceID, messageID, chat, source string, counted bool) error {
 	_, err := r.db.ExecContext(ctx,
-		`INSERT INTO ic_message_status (instance_id, message_id, chat, status, source) VALUES ($1, $2, $3, 'Sent', $4)
-		 ON CONFLICT (instance_id, message_id) DO NOTHING`, instanceID, messageID, chat, source)
+		`INSERT INTO ic_message_status (instance_id, message_id, chat, status, source, counted) VALUES ($1, $2, $3, 'Sent', $4, $5)
+		 ON CONFLICT (instance_id, message_id) DO NOTHING`, instanceID, messageID, chat, source, counted)
 	return err
 }
 
 // UpdateStatus aplica um recibo ("Delivered" ou "Read") às mensagens enviadas
-// pela API. Nunca volta de "Read" para "Delivered".
-func (r *Repository) UpdateStatus(ctx context.Context, instanceID string, messageIDs []string, status string) error {
-	if len(messageIDs) == 0 {
-		return nil
-	}
+// pela API. Nunca volta de "Read" para "Delivered". at é a hora do recibo.
+// Devolve quantas mensagens não foram achadas.
+func (r *Repository) UpdateStatus(ctx context.Context, instanceID string, messageIDs []string, status string, at time.Time) (missing []string, err error) {
 	for _, id := range messageIDs {
-		_, err := r.db.ExecContext(ctx,
-			`UPDATE ic_message_status SET status = $3, updated_at = now()
-			 WHERE instance_id = $1 AND message_id = $2 AND NOT (status = 'Read' AND $3 = 'Delivered')`,
-			instanceID, id, status)
+		res, err := r.db.ExecContext(ctx,
+			`UPDATE ic_message_status SET status = CASE WHEN status = 'Read' THEN status ELSE $3 END, updated_at = now(), delivered_at = LEAST(delivered_at, $4)
+			 WHERE instance_id = $1 AND message_id = $2`,
+			instanceID, id, status, at)
 		if err != nil {
-			return err
+			return missing, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			missing = append(missing, id)
 		}
 	}
-	return nil
+	return missing, nil
 }
 
 func (r *Repository) GetStatus(ctx context.Context, instanceID, messageID string) (MessageStatus, error) {

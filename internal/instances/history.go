@@ -7,6 +7,7 @@ package instances
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"inova-conecta-go/internal/metrics"
@@ -63,12 +64,22 @@ func (r *Repository) History(ctx context.Context, id string, limit int) ([]Event
 	return out, rows.Err()
 }
 
-// CountSince conta quantas vezes a conexão entrou nesses status desde o momento dado.
-func (r *Repository) CountSince(ctx context.Context, id string, since time.Time, statuses ...string) (int, error) {
-	var n int
-	err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM ic_instance_events WHERE instance_id = $1 AND at >= $2 AND status = ANY($3)`,
-		id, since, statuses).Scan(&n)
-	return n, err
+// Drops resume as quedas de uma conexão (reinício do serviço não conta).
+type Drops struct {
+	Total  int       // no período inteiro
+	Recent int       // só as recentes
+	Last   time.Time // a última; zero = nenhuma
+}
+
+// DropsSince conta as quedas desde since e, dentro delas, as desde recent.
+func (r *Repository) DropsSince(ctx context.Context, id string, since, recent time.Time) (Drops, error) {
+	var d Drops
+	var last sql.NullTime
+	err := r.db.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE at >= $3), max(at)
+		FROM ic_instance_events WHERE instance_id = $1 AND at >= $2 AND status = $4`,
+		id, since, recent, string(StatusReconnecting)).Scan(&d.Total, &d.Recent, &last)
+	d.Last = last.Time
+	return d, err
 }
 
 // PurgeHistory apaga o histórico com mais de 7 dias.

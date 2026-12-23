@@ -19,12 +19,16 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
 	qrcode "github.com/skip2/go-qrcode"
 
+	"inova-conecta-go/internal/alerts"
 	"inova-conecta-go/internal/authguard"
+	"inova-conecta-go/internal/backup"
+	"inova-conecta-go/internal/health"
 	"inova-conecta-go/internal/heartbeat"
 	"inova-conecta-go/internal/instances"
 	"inova-conecta-go/internal/live"
@@ -56,7 +60,10 @@ type Server struct {
 	audit          *mcpaudit.Store
 	live           *live.Hub
 	restart        func()
-	metricsKey     string             // chave só para GET /metrics (opcional)
+	metricsKey     string // chave só para GET /metrics (opcional)
+	backups        *backup.Service
+	alerts         *alerts.Service
+	healthOf       *health.Service    // saúde do número
 	contact        *heartbeat.Service // e-mail de contato opcional e sinal de vida
 }
 
@@ -118,10 +125,13 @@ func (s *Server) Handler(extra ...func(*http.ServeMux)) http.Handler {
 	route("DELETE /instances/{id}", globalOnly, s.deleteInstance)
 	route("POST /instances/{id}/token", globalOnly, s.rotateToken)
 	route("GET /instances/{id}/token", instanceOK, s.getToken)
+	route("PUT /instances/{id}/name", instanceOK, s.renameInstance)
 	route("PUT /instances/{id}/settings", instanceOK, s.updateSettings)
 	route("PUT /instances/{id}/proxy", instanceOK, s.updateProxy)
 
 	route("GET /instances/{id}", instanceOK, s.getInstance)
+	route("GET /instances/{id}/catalog", instanceOK, s.catalog)
+	route("GET /instances/{id}/health", instanceOK, s.numberHealth)
 	route("POST /instances/{id}/connect", instanceOK, s.connect)
 	route("GET /instances/{id}/qr", instanceOK, s.qr)
 	route("GET /instances/{id}/qr.png", instanceOK, s.qrPNG)
@@ -177,6 +187,8 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 }
 
 var validName = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,64}$`)
+
+const errInvalidName = "nome inválido: use de 1 a 64 letras, números, ponto, hífen ou sublinhado"
 
 // settingsBody é a configuração de eventos e comportamento enviada pela API.
 type settingsBody struct {
@@ -241,7 +253,7 @@ func (s *Server) createInstance(w http.ResponseWriter, r *http.Request) {
 	}
 	body.Name = strings.TrimSpace(body.Name)
 	if !validName.MatchString(body.Name) {
-		writeError(w, http.StatusBadRequest, "nome inválido: use de 1 a 64 letras, números, ponto, hífen ou sublinhado")
+		writeError(w, http.StatusBadRequest, errInvalidName)
 		return
 	}
 	body.Token = strings.TrimSpace(body.Token)
@@ -343,6 +355,63 @@ func (s *Server) getToken(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{"token": token})
+}
+
+// catalog lê uma página do catálogo da conta (WhatsApp Business), só leitura.
+// Query: limit (até 50) e after (o "next" da página anterior).
+func (s *Server) catalog(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, err := s.repo.Get(r.Context(), id); err != nil {
+		s.fail(w, err)
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	page, err := s.sessions.Catalog(ctx, id, limit, r.URL.Query().Get("after"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+// renameInstance troca o nome da conexão, sem derrubar a sessão. A ID e a chave
+// não mudam. No formato "descriptive" as filas do RabbitMQ levam o nome: os
+// eventos novos saem nas filas com o nome novo, e as antigas ficam até a conexão
+// ser apagada (podem ter mensagens que o consumidor ainda não leu).
+func (s *Server) renameInstance(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	name := strings.TrimSpace(body.Name)
+	if !validName.MatchString(name) {
+		writeError(w, http.StatusBadRequest, errInvalidName)
+		return
+	}
+	id := r.PathValue("id")
+	before, err := s.repo.Get(r.Context(), id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if name != before.Name {
+		if err := s.repo.Rename(r.Context(), id, name); err != nil {
+			s.fail(w, err)
+			return
+		}
+		// Primeiro as filas com o nome novo, depois o aviso: quem consome já as encontra.
+		if err := s.sessions.ApplyProfile(r.Context(), id); err != nil {
+			s.fail(w, err)
+			return
+		}
+		s.log.Info("conexão renomeada", "instancia", name, "nome_anterior", before.Name)
+		s.sessions.NotifyInstanceUpdate(r.Context(), before, session.SourceInova, nil)
+	}
+	s.getInstance(w, r)
 }
 
 // updateSettings troca empresa, webhook, eventos, RabbitMQ e as opções avançadas.
@@ -497,6 +566,7 @@ type instanceView struct {
 	Connected   bool   `json:"connected"`
 	LoggedIn    bool   `json:"loggedIn"`
 	ProfileName string `json:"profileName,omitempty"` // nome do perfil da conta conectada
+	Health      string `json:"health,omitempty"`      // saúde do número: learning, green, yellow ou red
 }
 
 func (s *Server) view(i instances.Instance) instanceView {
@@ -504,6 +574,9 @@ func (s *Server) view(i instances.Instance) instanceView {
 	v := instanceView{Instance: i, Connected: c, LoggedIn: l}
 	if l {
 		v.ProfileName = s.sessions.PushName(i.ID)
+	}
+	if s.healthOf != nil && i.JID != "" {
+		v.Health = s.healthOf.Level(i.ID)
 	}
 	return v
 }
@@ -514,8 +587,10 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, instances.ErrTokenTaken):
 		writeError(w, http.StatusConflict, err.Error())
-	case errors.Is(err, session.ErrNotConnected), errors.Is(err, session.ErrNotPairing):
+	case errors.Is(err, session.ErrPaused), errors.Is(err, session.ErrNotConnected), errors.Is(err, session.ErrNotPairing):
 		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, session.ErrCatalogUnavailable):
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, session.ErrInvalidPhone):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, context.DeadlineExceeded):

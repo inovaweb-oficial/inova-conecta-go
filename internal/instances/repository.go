@@ -38,6 +38,10 @@ const (
 	StatusReplaced     Status = "replaced"     // outra conexão abriu com a mesma sessão
 )
 
+// ReasonAPILogout é o motivo gravado quando a própria API (ou o painel) sai do
+// aparelho: não é um problema, então não gera alerta.
+const ReasonAPILogout = "saída pedida pela API"
+
 var (
 	ErrNotFound   = errors.New("conexão não encontrada")
 	ErrTokenTaken = errors.New("essa chave já é usada por outra conexão")
@@ -186,6 +190,11 @@ func (r *Repository) UpdateSettings(ctx context.Context, id, tenant string, s Se
 		id, tenant, s.WebhookURL, joinEvents(s.Events), s.RabbitMQ, s.AlwaysOnline, s.RejectCall, s.ReadMessages, s.IgnoreGroups, s.IgnoreStatus, s.MsgRejectCall)
 }
 
+// Rename troca o nome da conexão. A ID, a chave e a sessão continuam as mesmas.
+func (r *Repository) Rename(ctx context.Context, id, name string) error {
+	return r.exec(ctx, `UPDATE ic_instances SET name = $2, updated_at = now() WHERE id = $1`, id, name)
+}
+
 // RotateToken troca a chave da conexão e devolve a nova.
 func (r *Repository) RotateToken(ctx context.Context, id string) (string, error) {
 	token, err := NewToken()
@@ -325,6 +334,9 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 	_, _ = r.db.ExecContext(ctx, `DELETE FROM ic_message_status WHERE instance_id = $1`, id)
 	_, _ = r.db.ExecContext(ctx, `DELETE FROM ic_chat_ephemeral WHERE instance_id = $1`, id)
 	_, _ = r.db.ExecContext(ctx, `DELETE FROM ic_polls WHERE instance_id = $1`, id)
+	for _, table := range []string{"ic_health_contacts", "ic_health_days", "ic_health_state"} {
+		_, _ = r.db.ExecContext(ctx, `DELETE FROM `+table+` WHERE instance_id = $1`, id)
+	}
 	return r.exec(ctx, `DELETE FROM ic_instances WHERE id = $1`, id)
 }
 

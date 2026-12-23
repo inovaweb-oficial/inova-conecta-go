@@ -44,6 +44,88 @@ func TestSubscribed(t *testing.T) {
 	}
 }
 
+func TestOwnStoryView(t *testing.T) {
+	receipt := func(fromMe bool) receiptData {
+		return receiptData{Receipt: &waEvents.Receipt{MessageSource: types.MessageSource{Chat: types.StatusBroadcastJID, IsFromMe: fromMe}}}
+	}
+	cases := []struct {
+		state string
+		data  any
+		want  bool
+	}{
+		{"Read", receipt(false), true},       // contato viu o nosso story
+		{"Read", receipt(true), false},       // nós vimos o de um contato
+		{"ReadSelf", receipt(false), false},  // visto em outro aparelho nosso
+		{"Delivered", receipt(false), false}, // só entregue
+		{"", messageData{}, false},           // story de um contato
+	}
+	for _, c := range cases {
+		if got := ownStoryView(c.state, c.data); got != c.want {
+			t.Errorf("ownStoryView(%q, %T) = %v, queria %v", c.state, c.data, got, c.want)
+		}
+	}
+}
+
+func TestIsOwnStory(t *testing.T) {
+	info := func(chat types.JID, fromMe bool) types.MessageInfo {
+		return types.MessageInfo{MessageSource: types.MessageSource{Chat: chat, IsFromMe: fromMe}}
+	}
+	text := &waE2E.Message{Conversation: proto.String("oi")}
+	revoke := &waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{Type: waE2E.ProtocolMessage_REVOKE.Enum()}}
+	cases := []struct {
+		name string
+		info types.MessageInfo
+		msg  *waE2E.Message
+		want bool
+	}{
+		{"nosso", info(types.StatusBroadcastJID, true), text, true},
+		{"nosso apagado", info(types.StatusBroadcastJID, true), revoke, true},
+		{"de um contato", info(types.StatusBroadcastJID, false), text, false},
+		{"mensagem comum", info(types.NewJID("5545", types.DefaultUserServer), true), text, false},
+		{"lista de transmissão", info(types.NewJID("123", types.BroadcastServer), true), text, false},
+		{"nossa curtida", info(types.StatusBroadcastJID, true), &waE2E.Message{ReactionMessage: &waE2E.ReactionMessage{}}, false},
+		{"nossa curtida cifrada", info(types.StatusBroadcastJID, true), &waE2E.Message{EncReactionMessage: &waE2E.EncReactionMessage{}}, false},
+	}
+	for _, c := range cases {
+		if got := isOwnStory(c.info, c.msg); got != c.want {
+			t.Errorf("%s: isOwnStory = %v, queria %v", c.name, got, c.want)
+		}
+	}
+	if subscribed(nil, "Story", types.StatusBroadcastJID) || subscribed([]string{"MESSAGE"}, "Story", types.StatusBroadcastJID) {
+		t.Error("Story só pode sair para quem assinou STORY")
+	}
+	if !subscribed([]string{"STORY"}, "Story", types.StatusBroadcastJID) {
+		t.Error("a assinatura STORY deveria liberar Story")
+	}
+}
+
+func TestIsViewOnceNotice(t *testing.T) {
+	evt := func(chat types.JID, unavailable bool, kind waEvents.UnavailableType) *waEvents.UndecryptableMessage {
+		return &waEvents.UndecryptableMessage{IsUnavailable: unavailable, UnavailableType: kind,
+			Info: types.MessageInfo{MessageSource: types.MessageSource{Chat: chat}}}
+	}
+	person, group := types.NewJID("7272", types.HiddenUserServer), types.NewJID("123", types.GroupServer)
+	cases := []struct {
+		name string
+		evt  *waEvents.UndecryptableMessage
+		want bool
+	}{
+		{"pessoa", evt(person, true, waEvents.UnavailableTypeViewOnce), true},
+		{"grupo", evt(group, true, waEvents.UnavailableTypeViewOnce), true},
+		{"status", evt(types.StatusBroadcastJID, true, waEvents.UnavailableTypeViewOnce), false},
+		{"outra indisponível", evt(person, true, waEvents.UnavailableTypeUnknown), false},
+		{"falha ao decifrar", evt(person, false, waEvents.UnavailableTypeUnknown), false},
+	}
+	for _, c := range cases {
+		if got := isViewOnceNotice(c.evt); got != c.want {
+			t.Errorf("%s: isViewOnceNotice = %v, queria %v", c.name, got, c.want)
+		}
+	}
+	if subscribed(nil, "ViewOnce", person) || !subscribed([]string{"VIEW_ONCE"}, "ViewOnce", person) {
+		t.Error("ViewOnce só pode sair para quem assinou VIEW_ONCE")
+	}
+}
+
 func TestQueueName(t *testing.T) {
 	p := &Profile{ID: "9CE35207-E415", Name: "Comercial Paraná", Tenant: "Empresa 3"}
 	classic := &Manager{opts: Options{QueueNaming: "classic"}}

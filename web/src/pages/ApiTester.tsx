@@ -216,9 +216,9 @@ function RoutePalette({ open, endpoints, onClose, onPick }: { open: boolean; end
   return (
     <AnimatePresence>
       {open && (
-        <motion.div className="fixed inset-0 z-50 flex justify-center bg-black/50 px-4 pt-[12vh] backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        <motion.div className="fixed inset-0 z-50 flex justify-center bg-black/60 px-4 pt-[12vh]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.1 }}
           onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-          <motion.div initial={{ y: -12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -12, opacity: 0 }}
+          <motion.div initial={{ y: -8 }} animate={{ y: 0 }} exit={{ y: -4 }} transition={{ duration: 0.12, ease: "easeOut" }}
             className="flex h-fit max-h-[70vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
             <div className="flex items-center gap-3 border-b border-border px-4">
               <Search className="size-5 text-muted-foreground" />

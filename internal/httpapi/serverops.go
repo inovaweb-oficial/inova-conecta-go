@@ -47,6 +47,8 @@ func (s *Server) registerOperations(route func(string, access, http.HandlerFunc)
 	route("GET /server/email", globalOnly, s.getServerEmail)
 	route("PUT /server/email", globalOnly, s.putServerEmail)
 	route("GET /server/events", globalOnly, s.events)
+	s.registerBackup(route)
+	s.registerAlerts(route)
 }
 
 func (s *Server) listQueues(w http.ResponseWriter, r *http.Request) {
