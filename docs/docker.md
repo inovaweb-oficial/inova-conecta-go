@@ -72,7 +72,7 @@ If the VPS already has Docker, skip this step.
 apt-get install -y git             # Ubuntu/Debian
 git clone https://github.com/inovaweb-oficial/inova-conecta-go.git /opt/inova-conecta-go-src
 cd /opt/inova-conecta-go-src
-git checkout v1.3.0                # the version you want to install
+git checkout v1.3.1                # the version you want to install
 ```
 
 ## 5. Create the configuration file (.env)
@@ -104,7 +104,7 @@ Open the file (`nano .env`) and fill in **at least**:
 | `TOKEN_ENCRYPTION_KEY` | encrypts each connection key in the database. **Never change it after use** and keep it in a password vault | (generated) |
 | `POSTGRES_PASSWORD` | internal database password | (generated) |
 | `RABBITMQ_PASSWORD` | internal RabbitMQ password | (generated) |
-| `VERSION` | installed version (becomes the image name) | `1.3.0` |
+| `VERSION` | installed version (becomes the image name) | `1.3.1` |
 
 The other fields already have good values. The ones most often changed:
 
@@ -147,7 +147,7 @@ again). Then:
 
 ```bash
 curl http://localhost:8095/health
-# {"database":"ok","panel":"index-....js","status":"ok","version":"1.3.0"}
+# {"database":"ok","panel":"index-....js","status":"ok","version":"1.3.1"}
 ```
 
 To see what the service is doing:
@@ -255,9 +255,9 @@ The panel also shows all of this: **Home** (summary), **Logs** (live), **Server*
 ```bash
 cd /opt/inova-conecta-go-src
 git fetch --tags
-git checkout v1.3.0              # the new version
+git checkout v1.3.1              # the new version
 cd deploy
-nano .env                         # VERSION=1.3.0
+nano .env                         # VERSION=1.3.1
 docker compose up -d --build inova-conecta
 ```
 
@@ -265,7 +265,7 @@ Only the service is recreated; the database and RabbitMQ keep running. Connectio
 back on their own, **without QR**, and an open panel updates itself to the new version.
 To roll back, do the same with the previous version.
 
-### From 1.1.0 to 1.3.0
+### From 1.1.0 to 1.3.1
 
 - **Using this repository:** the commands above also bring the new `docker-compose.yml` (with the backups volume) and
   `rabbitmq.conf`. For RabbitMQ to read its new settings, also run `docker compose restart rabbitmq` (about 20 seconds).
@@ -275,7 +275,7 @@ To roll back, do the same with the previous version.
   ```yaml
   services:
     inova-conecta:
-      image: inovaweb/inova-conecta-go:1.3.0
+      image: inovaweb/inova-conecta-go:1.3.1
       volumes:
         - backups:/backups
   volumes:
@@ -346,14 +346,14 @@ service:
 
 ```bash
 cd /opt/inova-conecta-go-src
-docker build --build-arg VERSION=1.3.0 -t inova-conecta-go:1.3.0 .
+docker build --build-arg VERSION=1.3.1 -t inova-conecta-go:1.3.1 .
 
 docker run -d --name inova_conecta_go --restart unless-stopped -p 8095:8095 \
   -e DATABASE_URL="postgres://user:password@db-host:5432/conecta?sslmode=disable" \
   -e GLOBAL_API_KEY="<generated key>" \
   -e TOKEN_ENCRYPTION_KEY="<generated key>" \
   -e AMQP_URL="amqp://user:password@rabbit-host:5672/" \
-  inova-conecta-go:1.3.0
+  inova-conecta-go:1.3.1
 ```
 
 Without `AMQP_URL`, events go only over webhook. The full list of variables is in

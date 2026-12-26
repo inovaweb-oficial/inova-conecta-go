@@ -158,6 +158,10 @@ func (h *Handler) resolveRecipient(ctx context.Context, client *whatsmeow.Client
 	if isSpecialJID(number) || !h.checkExists {
 		return parseLoose(number, format)
 	}
+	// Grupo escrito sem o @g.us não é telefone: não há conta para conferir.
+	if jid, err := parseLoose(number, format); err == nil && jid.Server == types.GroupServer {
+		return jid, nil
+	}
 	raw := onlyDigits(strings.Split(strings.Split(number, "@")[0], ":")[0])
 	if raw == "" {
 		return types.JID{}, fmt.Errorf("invalid phone number: %s", number)

@@ -21,7 +21,7 @@
 
 | Tag | Use |
 |---|---|
-| `1.3.0` | Fixed version, **recommended in production** |
+| `1.3.1` | Fixed version, **recommended in production** |
 | `latest` | Most recent release |
 
 What changed in each version: [CHANGELOG](https://github.com/inovaweb-oficial/inova-conecta-go/blob/main/CHANGELOG.md).
@@ -120,7 +120,7 @@ services:
       start_period: 90s
 
   inova-conecta:
-    image: inovaweb/inova-conecta-go:1.3.0
+    image: inovaweb/inova-conecta-go:1.3.1
     restart: unless-stopped
     stop_grace_period: 30s
     depends_on:
@@ -163,7 +163,7 @@ RabbitMQ is optional: without `AMQP_URL`, events go only over webhook. Put the t
 docker run -d --name inova-conecta-go --restart unless-stopped -p 8095:8095 \
   --env-file .env -v inova_conecta_backups:/backups \
   -e DATABASE_URL="postgres://user:password@your-postgres:5432/conecta?sslmode=disable" \
-  inovaweb/inova-conecta-go:1.3.0
+  inovaweb/inova-conecta-go:1.3.1
 ```
 
 ## Send your first message

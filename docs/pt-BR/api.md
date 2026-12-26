@@ -2,7 +2,7 @@
 
 **[English](../api.md)** · **Português (Brasil)**
 
-> Versão **1.3.0** · licença **GPL-3.0-only** com termos adicionais (veja `LICENSE`, `NOTICE` e `THIRD_PARTY_LICENSES.md`).
+> Versão **1.3.1** · licença **GPL-3.0-only** com termos adicionais (veja `LICENSE`, `NOTICE` e `THIRD_PARTY_LICENSES.md`).
 > O mesmo conteúdo aparece no painel: aba **Referência** (rotas e eventos) e **Explorar API** (testar as rotas).
 
 O Inova Conecta Go é um serviço em Go que mantém conexões de contas do WhatsApp
@@ -74,14 +74,14 @@ docker compose up -d --build
 Só o serviço, apontando para um banco e um RabbitMQ que já existem:
 
 ```bash
-docker build --build-arg VERSION=1.3.0 -t inova-conecta-go:1.3.0 .
+docker build --build-arg VERSION=1.3.1 -t inova-conecta-go:1.3.1 .
 
 docker run -d --name inova-conecta-go -p 8095:8095 \
   -e DATABASE_URL="postgres://usuario:senha@db:5432/conecta?sslmode=disable" \
   -e GLOBAL_API_KEY="<chave-global-longa-e-aleatória>" \
   -e TOKEN_ENCRYPTION_KEY="<outra-chave-longa-e-aleatória>" \
   -e AMQP_URL="amqp://usuario:senha@rabbit:5672/" \
-  inova-conecta-go:1.3.0
+  inova-conecta-go:1.3.1
 ```
 
 As tabelas são criadas sozinhas na primeira subida.
@@ -97,7 +97,7 @@ go run ./cmd/inova-conecta-go
 
 ```bash
 curl http://localhost:8095/health
-# {"database":"ok","status":"ok","version":"1.3.0"}   (503 se o banco não responder)
+# {"database":"ok","status":"ok","version":"1.3.1"}   (503 se o banco não responder)
 ```
 
 ---
@@ -273,7 +273,7 @@ Respostas em JSON. Erros: `{"error": "mensagem"}` (veja [Erros](#9-erros)).
 
 | Método e caminho | Chave | Descrição |
 |---|---|---|
-| `GET /health` | nenhuma | Saúde, versão e banco: `200` com `{"status":"ok","database":"ok","version":"1.3.0","panel":"index-AbC123.js"}`; `503` se o banco não responder em 2 s (usado pelo healthcheck do Docker). `panel` é o arquivo principal do painel embutido: o painel aberto compara com o seu e se atualiza quando muda. |
+| `GET /health` | nenhuma | Saúde, versão e banco: `200` com `{"status":"ok","database":"ok","version":"1.3.1","panel":"index-AbC123.js"}`; `503` se o banco não responder em 2 s (usado pelo healthcheck do Docker). `panel` é o arquivo principal do painel embutido: o painel aberto compara com o seu e se atualiza quando muda. |
 | `GET /metrics` | global ou `METRICS_KEY` | Números do servidor no formato do Prometheus. Ver [docs/producao.md](producao.md#métricas). |
 | `POST /instances` | global | Cria uma conexão. |
 | `GET /instances` | global | Lista as conexões. |
@@ -1274,7 +1274,7 @@ Nada mais é enviado: nenhum campo de IP, nome de conexão, número, mensagem ou
 `Content-Type: application/json` e `User-Agent: inova-conecta-go/<versão>`:
 
 ```json
-{"installId":"c75ed2cf-5937-407e-9797-fbeede83c954","version":"1.3.0","email":"voce@empresa.com","sentAt":"2026-12-18T02:40:35Z"}
+{"installId":"c75ed2cf-5937-407e-9797-fbeede83c954","version":"1.3.1","email":"voce@empresa.com","sentAt":"2026-12-18T02:40:35Z"}
 ```
 
 Resposta esperada: **HTTP 200** com o JSON

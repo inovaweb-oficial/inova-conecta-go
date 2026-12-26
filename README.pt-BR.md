@@ -6,7 +6,7 @@
 
 <br>
 
-[![Versão](https://img.shields.io/badge/versão-1.3.0-10b981?style=for-the-badge)](https://github.com/inovaweb-oficial/inova-conecta-go/releases)
+[![Versão](https://img.shields.io/badge/versão-1.3.1-10b981?style=for-the-badge)](https://github.com/inovaweb-oficial/inova-conecta-go/releases)
 [![Licença GPL-3.0](https://img.shields.io/badge/licença-GPL--3.0-0f766e?style=for-the-badge)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8?style=for-the-badge&logo=go&logoColor=white)](go.mod)
 [![Docker](https://img.shields.io/badge/Docker-pronto-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docs/pt-BR/producao.md)
@@ -153,7 +153,7 @@ Ou use no Docker Compose, no lugar do `build:`:
 ```yaml
 services:
   inova-conecta:
-    image: inovaweb/inova-conecta-go:latest   # ou uma versão fixa, ex.: :1.3.0
+    image: inovaweb/inova-conecta-go:latest   # ou uma versão fixa, ex.: :1.3.1
     restart: unless-stopped
     ports:
       - "8095:8095"

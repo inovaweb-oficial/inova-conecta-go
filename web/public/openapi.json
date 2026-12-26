@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Inova Conecta Go",
-    "version": "1.3.0",
+    "version": "1.3.1",
     "description": "Messaging connections API (linked device). Two APIs on the same server: the native one (/instances) and the one compatible with the Evolution Go format (/instance, /send, /message, /user). Key in the apikey header: the global key opens everything (except MCP, which uses the MCP key), a connection key only that connection. Too many wrong keys block the IP for a while (429 with Retry-After). Unexpected internal errors answer 500 with a generic message; a message send failure (/send routes, react, delete, edit) answers 500 with the real error text. Full guide: docs/api.md; security: docs/security.md.",
     "license": {
       "name": "GPL-3.0-only",
@@ -76,7 +76,7 @@
               "application/json": {
                 "example": {
                   "status": "ok",
-                  "version": "1.3.0",
+                  "version": "1.3.1",
                   "database": "ok",
                   "panel": "index-AbC123.js"
                 }
@@ -1225,7 +1225,7 @@
             "content": {
               "application/json": {
                 "example": {
-                  "version": "1.3.0",
+                  "version": "1.3.1",
                   "uptime": "3h12m",
                   "instances": {
                     "total": 3,
@@ -2599,7 +2599,7 @@
                 "example": {
                   "backup": {
                     "createdAt": "2026-12-22T03:00:00Z",
-                    "version": "1.3.0",
+                    "version": "1.3.1",
                     "connections": 7,
                     "paired": 7
                   },

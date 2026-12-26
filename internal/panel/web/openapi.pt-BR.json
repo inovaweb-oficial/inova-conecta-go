@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Inova Conecta Go",
-    "version": "1.3.0",
+    "version": "1.3.1",
     "description": "API de conexões de mensagens (aparelho conectado). Duas APIs no mesmo servidor: a própria (/instances) e a compatível com o formato da Evolution Go (/instance, /send, /message, /user). Chave no cabeçalho apikey: a global abre tudo (menos o MCP, que usa a chave do MCP), a da conexão só ela. Chaves erradas demais bloqueiam o IP por um tempo (429 com Retry-After). Erro interno inesperado responde 500 com mensagem genérica; falha de envio de mensagem (rotas /send, reagir, apagar, editar) responde 500 com o texto real do erro. Guia completo: docs/pt-BR/api.md; segurança: docs/pt-BR/seguranca.md.",
     "license": {
       "name": "GPL-3.0-only",
@@ -76,7 +76,7 @@
               "application/json": {
                 "example": {
                   "status": "ok",
-                  "version": "1.3.0",
+                  "version": "1.3.1",
                   "database": "ok",
                   "panel": "index-AbC123.js"
                 }
@@ -1225,7 +1225,7 @@
             "content": {
               "application/json": {
                 "example": {
-                  "version": "1.3.0",
+                  "version": "1.3.1",
                   "uptime": "3h12m",
                   "instances": {
                     "total": 3,
@@ -2599,7 +2599,7 @@
                 "example": {
                   "backup": {
                     "createdAt": "2026-12-22T03:00:00Z",
-                    "version": "1.3.0",
+                    "version": "1.3.1",
                     "connections": 7,
                     "paired": 7
                   },

@@ -6,6 +6,7 @@
 package session
 
 import (
+	"sync"
 	"testing"
 
 	"go.mau.fi/whatsmeow/proto/waCommon"
@@ -146,6 +147,30 @@ func TestSlugLimit(t *testing.T) {
 	if got := slug(long); len(got) != 40 {
 		t.Errorf("slug deveria ter 40 caracteres, tem %d (%q)", len(got), got)
 	}
+}
+
+// Conexões publicam ao mesmo tempo: o nome de uma não pode misturar com o da outra.
+func TestSlugConcurrent(t *testing.T) {
+	names := map[string]string{"Loja São José": "loja-sao-jose", "Atendimento Matriz 01": "atendimento-matriz-01", "Açaí": "acai", "vendas": "vendas"}
+	var wg sync.WaitGroup
+	for range 8 {
+		for in, want := range names {
+			wg.Go(func() {
+				defer func() {
+					if r := recover(); r != nil {
+						t.Errorf("slug quebrou: %v", r)
+					}
+				}()
+				for range 3000 {
+					if got := slug(in); got != want {
+						t.Errorf("slug(%q) = %q, queria %q", in, got, want)
+						return
+					}
+				}
+			})
+		}
+	}
+	wg.Wait()
 }
 
 func TestSwapLID(t *testing.T) {

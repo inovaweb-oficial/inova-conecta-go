@@ -3,6 +3,14 @@
 O que mudou em cada versão do Inova Conecta Go, a partir da 1.3.0.
 As versões anteriores estão no [histórico em inglês](../../CHANGELOG.md).
 
+## 1.3.1
+
+### Corrigido
+- **Envio para grupo pela ID sem o `@g.us`** falhava com "number ... is not registered on WhatsApp", porque a ID era conferida
+  como se fosse um telefone. Agora o grupo vai direto, nos dois formatos de ID.
+- **Eventos perdidos quando duas conexões publicavam no mesmo instante**, com "Event handler panicked" no log. Só afetava o
+  RabbitMQ com o formato padrão de fila (`descriptive`), em que o nome da fila também podia sair errado.
+
 ## 1.3.0
 
 ### Adicionado

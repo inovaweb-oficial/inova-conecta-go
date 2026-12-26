@@ -4,6 +4,14 @@ All notable changes to Inova Conecta Go. Details and how-tos in the
 [security guide](docs/security.md) and in [docs/api.md](docs/api.md).
 From 1.3.0 on, also [in Portuguese](docs/pt-BR/CHANGELOG.md).
 
+## 1.3.1
+
+### Fixed
+- **Sending to a group by its ID without `@g.us`** failed with "number ... is not registered on WhatsApp", because the ID was
+  checked as if it were a phone number. Groups now go straight through, in both ID formats.
+- **Events lost when two connections published at the same instant**, with "Event handler panicked" in the log. It only affected
+  RabbitMQ with the default queue format (`descriptive`), where the queue name could also come out wrong.
+
 ## 1.3.0
 
 ### Added

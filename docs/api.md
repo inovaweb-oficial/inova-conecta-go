@@ -2,7 +2,7 @@
 
 **English** · **[Português (Brasil)](pt-BR/api.md)**
 
-> Version **1.3.0** · license **GPL-3.0-only** with additional terms (see `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES.md`).
+> Version **1.3.1** · license **GPL-3.0-only** with additional terms (see `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES.md`).
 > The same content is in the panel: **Reference** tab (routes and events) and **Explore API** (try the routes).
 
 Inova Conecta Go is a Go service that keeps messaging accounts connected (paired as a
@@ -73,14 +73,14 @@ docker compose up -d --build
 Only the service, pointing to an existing database and RabbitMQ:
 
 ```bash
-docker build --build-arg VERSION=1.3.0 -t inova-conecta-go:1.3.0 .
+docker build --build-arg VERSION=1.3.1 -t inova-conecta-go:1.3.1 .
 
 docker run -d --name inova-conecta-go -p 8095:8095 \
   -e DATABASE_URL="postgres://user:password@db:5432/conecta?sslmode=disable" \
   -e GLOBAL_API_KEY="<long-random-global-key>" \
   -e TOKEN_ENCRYPTION_KEY="<another-long-random-key>" \
   -e AMQP_URL="amqp://user:password@rabbit:5672/" \
-  inova-conecta-go:1.3.0
+  inova-conecta-go:1.3.1
 ```
 
 The tables are created automatically on the first start.
@@ -96,7 +96,7 @@ go run ./cmd/inova-conecta-go
 
 ```bash
 curl http://localhost:8095/health
-# {"database":"ok","status":"ok","version":"1.3.0"}   (503 if the database does not answer)
+# {"database":"ok","status":"ok","version":"1.3.1"}   (503 if the database does not answer)
 ```
 
 ---
@@ -274,7 +274,7 @@ JSON responses. Errors: `{"error": "message"}` (see [Errors](#9-errors)).
 
 | Method and path | Key | Description |
 |---|---|---|
-| `GET /health` | none | Health, version and database: `200` with `{"status":"ok","database":"ok","version":"1.3.0","panel":"index-AbC123.js"}`; `503` if the database does not answer within 2 s (used by the Docker healthcheck). `panel` is the main file of the embedded panel: an open panel compares it with its own and refreshes when it changes. |
+| `GET /health` | none | Health, version and database: `200` with `{"status":"ok","database":"ok","version":"1.3.1","panel":"index-AbC123.js"}`; `503` if the database does not answer within 2 s (used by the Docker healthcheck). `panel` is the main file of the embedded panel: an open panel compares it with its own and refreshes when it changes. |
 | `GET /metrics` | global or `METRICS_KEY` | Server numbers in Prometheus format. See [production.md](production.md#metrics). |
 | `POST /instances` | global | Creates a connection. |
 | `GET /instances` | global | Lists the connections. |
@@ -1277,7 +1277,7 @@ Nothing else is sent: no IP field, connection name, number, message or key.
 `Content-Type: application/json` and `User-Agent: inova-conecta-go/<version>`:
 
 ```json
-{"installId":"c75ed2cf-5937-407e-9797-fbeede83c954","version":"1.3.0","email":"you@company.com","sentAt":"2026-12-18T02:40:35Z"}
+{"installId":"c75ed2cf-5937-407e-9797-fbeede83c954","version":"1.3.1","email":"you@company.com","sentAt":"2026-12-18T02:40:35Z"}
 ```
 
 Expected answer: **HTTP 200** with JSON

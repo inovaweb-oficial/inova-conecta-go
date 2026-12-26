@@ -5,7 +5,10 @@
 
 package compat
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func TestFormatNumber(t *testing.T) {
 	cases := map[string]string{
@@ -47,5 +50,24 @@ func TestParseLoose(t *testing.T) {
 	}
 	if _, err := parseLoose("abc", true); err == nil {
 		t.Error("texto sem número deveria dar erro")
+	}
+}
+
+// Grupo vai direto, com ou sem o @g.us: sem perguntar ao WhatsApp se o "número"
+// tem conta (o cliente nulo quebraria o teste se a pergunta fosse feita).
+func TestResolveRecipientGroup(t *testing.T) {
+	h := &Handler{checkExists: true, recipients: newRecipientCache()}
+	for in, want := range map[string]string{
+		"120363000000000001":           "120363000000000001@g.us",
+		"120363000000000001@g.us":      "120363000000000001@g.us",
+		"554591234568-1600000000":      "554591234568-1600000000@g.us",
+		"554591234568-1600000000@g.us": "554591234568-1600000000@g.us",
+	} {
+		for _, format := range []bool{true, false} {
+			got, err := h.resolveRecipient(context.Background(), nil, "loja", in, &format)
+			if err != nil || got.String() != want {
+				t.Errorf("resolveRecipient(%q, %v) = %s (%v), queria %s", in, format, got, err, want)
+			}
+		}
 	}
 }

@@ -181,12 +181,16 @@ func (m *Manager) queueName(p *Profile, event string) string {
 	return tenant + "." + name + "." + strings.ToLower(p.ID) + "." + ev
 }
 
-var stripAccents = transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
+// stripAccents cria um conversor novo a cada uso: ele guarda estado e não pode
+// ser dividido entre conexões que publicam ao mesmo tempo.
+func stripAccents() transform.Transformer {
+	return transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
+}
 
 // slug deixa o texto seguro para nome de fila: minúsculas, sem acento, só
 // a-z 0-9 _ -, espaço vira hífen, até 40 caracteres.
 func slug(s string) string {
-	s, _, _ = transform.String(stripAccents, strings.ToLower(strings.TrimSpace(s)))
+	s, _, _ = transform.String(stripAccents(), strings.ToLower(strings.TrimSpace(s)))
 	var b strings.Builder
 	for _, r := range s {
 		switch {
