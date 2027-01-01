@@ -8,6 +8,7 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 	"time"
 
@@ -574,33 +575,70 @@ type groupCache struct {
 	items map[types.JID]groupEntry
 }
 
+// groupEntry: dados do grupo, ou info nil quando a consulta estourou o tempo.
 type groupEntry struct {
 	info *types.GroupInfo
 	at   time.Time
 }
 
+const (
+	groupInfoTTL     = 5 * time.Minute
+	groupInfoTimeout = 30 * time.Second // ver groupInfo
+	// groupInfoRetry: depois de uma consulta sem resposta, quanto esperar para
+	// tentar de novo. O tratamento é um por vez: sem isso, cada mensagem do
+	// mesmo grupo pararia a conexão inteira pelo tempo limite.
+	groupInfoRetry = time.Minute
+)
+
+// valid diz se a entrada ainda serve, sem consultar o WhatsApp de novo.
+func (e groupEntry) valid(now time.Time) bool {
+	if e.info == nil {
+		return now.Sub(e.at) < groupInfoRetry
+	}
+	return now.Sub(e.at) < groupInfoTTL
+}
+
+// groupInfo devolve os dados do grupo (nil quando não há). A whatsmeow marca
+// story (status@broadcast) e lista de transmissão como IsGroup, mas eles não
+// têm dados de grupo: o WhatsApp nem responde à consulta, e cada story parava a
+// conexão até o tempo limite.
 func (s *Session) groupInfo(ctx context.Context, jid types.JID) *types.GroupInfo {
+	client := s.getClient()
+	if client == nil {
+		return s.groupInfoFrom(ctx, jid, nil)
+	}
+	return s.groupInfoFrom(ctx, jid, client.GetGroupInfo)
+}
+
+func (s *Session) groupInfoFrom(ctx context.Context, jid types.JID, fetch func(context.Context, types.JID) (*types.GroupInfo, error)) *types.GroupInfo {
+	if jid.Server != types.GroupServer {
+		return nil
+	}
 	s.groups.mu.Lock()
-	if e, ok := s.groups.items[jid]; ok && time.Since(e.at) < 5*time.Minute {
+	if e, ok := s.groups.items[jid]; ok && e.valid(time.Now()) {
 		s.groups.mu.Unlock()
 		return e.info
 	}
 	s.groups.mu.Unlock()
-
-	client := s.getClient()
-	if client == nil {
+	if fetch == nil {
 		return nil
 	}
+
 	// 30 s, não menos: junto com os dados, a whatsmeow grava a ligação
 	// número/LID de cada membro numa transação só. Em grupo grande isso passa de
 	// 5 s; com o tempo estourando a gravação era desfeita e repetida a cada
 	// mensagem, travando a conexão. Gravada uma vez, as próximas são rápidas.
-	gctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	gctx, cancel := context.WithTimeout(ctx, groupInfoTimeout)
 	defer cancel()
-	info, err := client.GetGroupInfo(gctx, jid)
+	info, err := fetch(gctx, jid)
 	if err != nil {
 		s.log.Debug("não foi possível ler os dados do grupo", "grupo", jid.String(), "erro", err)
-		return nil
+		// Só a falta de resposta no nosso prazo é lembrada: as outras falhas
+		// voltam na hora e podem ser passageiras (ex.: reconexão).
+		if ctx.Err() != nil || !errors.Is(err, context.DeadlineExceeded) {
+			return nil
+		}
+		info = nil
 	}
 	s.groups.mu.Lock()
 	if s.groups.items == nil {

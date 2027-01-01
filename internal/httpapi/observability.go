@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -334,7 +335,8 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 	var recent []logbuf.Entry
 	if s.logs != nil {
 		recent = s.logs.Query(logbuf.Filter{Instance: inst.Name, Limit: 40})
-		bad := s.logs.Query(logbuf.Filter{Instance: inst.Name, MinLevel: slog.LevelWarn, Since: time.Now().Add(-30 * time.Minute), Limit: 100})
+		bad := slices.DeleteFunc(s.logs.Query(logbuf.Filter{Instance: inst.Name, MinLevel: slog.LevelWarn, Since: time.Now().Add(-30 * time.Minute), Limit: 100}),
+			func(e logbuf.Entry) bool { return linkRecord(e.Message) })
 		c := Check{ID: "log", Label: tr(w, "Avisos e erros (30 min)", "Warnings and errors (30 min)"), Status: "ok", Detail: tr(w, "Nenhum.", "None.")}
 		if len(bad) > 0 {
 			last := bad[len(bad)-1]
@@ -441,31 +443,64 @@ func (s *Server) clearDiagnostics(w http.ResponseWriter, r *http.Request) {
 // ela só aparece como informação: já passou, e rodar de novo não mudaria nada.
 const dropsRecent = time.Hour
 
-// dropsCheck avalia as quedas das últimas 24 h pelo que aconteceu há pouco.
+// quickMany: a partir de quantas reconexões rápidas na última hora vale avisar.
+const quickMany = 6
+
+// dropsCheck avalia as quedas das últimas 24 h pelo que aconteceu há pouco. A
+// reconexão rápida é do dia a dia: só avisa quando são muitas na mesma hora.
 func dropsCheck(w http.ResponseWriter, d instances.Drops, online bool) Check {
-	c := Check{ID: "quedas", Label: tr(w, "Quedas nas últimas 24 h", "Drops in the last 24 h"), Status: "ok",
-		Detail: fmt.Sprintf(tr(w, "%d queda(s).", "%d drop(s)."), d.Total)}
-	if d.Total == 0 {
-		return c
+	c := Check{ID: "quedas", Label: tr(w, "Quedas nas últimas 24 h", "Drops in the last 24 h"), Status: "ok", Detail: tr(w, "Nenhuma queda.", "No drops.")}
+	if d.Total > 0 {
+		c.Status = "info"
+		c.Detail = fmt.Sprintf(tr(w, "%d queda(s), a última há %s; a mais longa durou %s.", "%d drop(s), the last one %s ago; the longest took %s."), d.Total, agoText(time.Since(d.Last)), lastedText(d.Longest))
 	}
-	c.Detail = fmt.Sprintf(tr(w, "%d queda(s), a última há %s.", "%d drop(s), the last one %s ago."), d.Total, agoText(time.Since(d.Last)))
+	if d.Quick > 0 {
+		if d.Total == 0 {
+			c.Status = "info"
+			c.Label = tr(w, "Reconexões rápidas nas últimas 24 h", "Quick reconnections in the last 24 h")
+			c.Detail = fmt.Sprintf(tr(w, "%d vez(es), a última há %s. Voltou sozinha em segundos: é normal.", "%d time(s), the last one %s ago. It came back on its own within seconds: this is normal."), d.Quick, agoText(time.Since(d.QuickLast)))
+		} else {
+			c.Detail += fmt.Sprintf(tr(w, " Mais %d reconexão(ões) rápida(s), que são normais.", " Plus %d quick reconnection(s), which are normal."), d.Quick)
+		}
+	}
 	switch {
 	case d.Recent > 3:
 		c.Status = "fail"
 		c.Hint = tr(w, "Conexão instável: confira a rede do servidor, o proxy e se o celular está com internet.", "Unstable connection: check the server's network, the proxy and whether the phone has internet.")
 	case d.Recent > 0:
 		c.Status = "warn"
-		c.Hint = tr(w, "Uma queda ou outra é normal (rede). Se aumentar, veja a internet do servidor e o proxy.", "A drop now and then is normal (network). If it grows, check the server's internet and the proxy.")
-	default:
-		c.Status = "info"
+		c.Hint = tr(w, "Se acontecer de novo, veja a internet do servidor e o proxy.", "If it happens again, check the server's internet and the proxy.")
+	case d.QuickRecent >= quickMany:
+		c.Status = "warn"
+		c.Detail = fmt.Sprintf(tr(w, "%d reconexões rápidas só na última hora (%d em 24 h).", "%d quick reconnections in the last hour alone (%d in 24 h)."), d.QuickRecent, d.Quick)
+		if d.Total > 0 {
+			c.Detail += fmt.Sprintf(tr(w, " Quedas mais longas: %d, a última há %s.", " Longer drops: %d, the last one %s ago."), d.Total, agoText(time.Since(d.Last)))
+		}
+		c.Hint = tr(w, "Uma ou outra é normal, mas são muitas na mesma hora: veja a internet do servidor e o proxy.", "One now and then is normal, but these are many in one hour: check the server's internet and the proxy.")
+	case d.Total > 0:
 		if online {
-			c.Detail += tr(w, " Estável desde então.", " Stable since then.")
+			c.Detail += tr(w, " Estável agora.", " Stable now.")
 		}
 		if d.Total > 3 {
 			c.Hint = tr(w, "Nada agora. Se voltar a acontecer, confira a internet do servidor e o proxy.", "Nothing now. If it happens again, check the server's internet and the proxy.")
 		}
 	}
 	return c
+}
+
+// linkRecord diz se o registro é só da ligação que fechou e abriu de novo: quem
+// avalia isso é o item das quedas, para o mesmo fato não alertar duas vezes.
+func linkRecord(msg string) bool {
+	return slices.ContainsFunc([]string{"conexão caiu; a biblioteca vai reconectar", "servidor sem responder ao keepalive", "Keepalive timed out",
+		"Error reading from websocket", "Error sending close to websocket", "Got 503 stream error"}, func(p string) bool { return strings.HasPrefix(msg, p) })
+}
+
+// lastedText escreve quanto tempo durou.
+func lastedText(d time.Duration) string {
+	if d < time.Minute {
+		return fmt.Sprintf("%d s", max(1, int(d.Seconds())))
+	}
+	return agoText(d)
 }
 
 // agoText resume um tempo decorrido: "8 min" ou "9 h".

@@ -296,7 +296,7 @@ o que não chegou ao RabbitMQ espera na fila de saída do Postgres.
 | `inova_conecta_deliveries_total{target,result}` | contador | Entregas no RabbitMQ/webhook (`ok`/`error`) |
 | `inova_conecta_deliveries_dropped_total{target}` | contador | Eventos descartados por ficarem velhos demais |
 | `inova_conecta_messages_sent_total{result}` | contador | Mensagens enviadas pela API |
-| `inova_conecta_status_changes_total{status}` | contador | Mudanças de status (`reconnecting` = quedas) |
+| `inova_conecta_status_changes_total{status}` | contador | Mudanças de status (`reconnecting` = quedas, inclusive as rápidas, que voltam em segundos) |
 | `inova_conecta_queues_deleted_total` | contador | Filas do RabbitMQ apagadas junto com conexões apagadas |
 | `inova_conecta_memory_heap_bytes`, `_memory_sys_bytes`, `_goroutines` | valor | Memória e trabalho do Go |
 | `inova_conecta_queue_max_length` | valor | Limite de mensagens por fila do RabbitMQ (só aparece com limite ligado) |

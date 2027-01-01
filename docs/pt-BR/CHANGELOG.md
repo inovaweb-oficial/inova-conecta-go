@@ -3,6 +3,22 @@
 O que mudou em cada versão do Inova Conecta Go, a partir da 1.3.0.
 As versões anteriores estão no [histórico em inglês](../../CHANGELOG.md).
 
+## 1.3.2
+
+### Corrigido
+- **Cada story parava a conexão por 30 segundos.** O story postado pelo celular era consultado no WhatsApp como se fosse um
+  grupo, e a resposta nunca vinha. Enquanto isso, as mensagens e os recibos daquela conexão esperavam na fila, e vários stories
+  seguidos podiam atrasá-los por muitos minutos. Os stories dos contatos, com "Ignorar status" desligado, passavam pela mesma
+  consulta. Desde a 1.3.0.
+- **Grupo cujos dados o WhatsApp não devolve** não para mais a conexão a cada mensagem: depois de uma consulta sem resposta, a
+  próxima tentativa é um minuto depois, e até lá as mensagens saem sem os dados do grupo.
+
+### Alterado
+- **O Diagnóstico não alerta mais por reconexões rápidas.** Quando o WhatsApp ou a rede fecha a ligação e a conexão volta em até
+  30 segundos, ela aparece como **Reconexões rápidas**, só como informação. Vira atenção com 6 ou mais na última hora.
+  Os registros dessa mesma reconexão no log também não acendem mais o item **Avisos e erros**.
+- **Quedas** agora são as que passam de 30 segundos, e o item também mostra quanto durou a mais longa.
+
 ## 1.3.1
 
 ### Corrigido

@@ -4,6 +4,21 @@ All notable changes to Inova Conecta Go. Details and how-tos in the
 [security guide](docs/security.md) and in [docs/api.md](docs/api.md).
 From 1.3.0 on, also [in Portuguese](docs/pt-BR/CHANGELOG.md).
 
+## 1.3.2
+
+### Fixed
+- **Each story stopped the connection for 30 seconds.** A story posted from the phone was looked up on WhatsApp as if it were a
+  group, and the answer never came. Meanwhile messages and receipts of that connection waited in line, so several stories in a
+  row could delay them by many minutes. Contacts' stories, with "Ignore status" off, went through the same lookup. Since 1.3.0.
+- **A group whose data WhatsApp does not return** no longer stops the connection on every message: after a lookup with no answer,
+  the next attempt is one minute later and the messages go out without the group data meanwhile.
+
+### Changed
+- **Diagnostics no longer warns about quick reconnections.** When WhatsApp or the network closes the link and the connection comes
+  back within 30 seconds, it now shows as **Quick reconnections**, as information only. It becomes a warning with 6 or more in
+  the last hour. The log records of the same reconnection no longer raise **Warnings and errors** either.
+- **Drops** are now the ones that take more than 30 seconds, and the check also shows how long the longest one took.
+
 ## 1.3.1
 
 ### Fixed

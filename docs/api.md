@@ -2,7 +2,7 @@
 
 **English** · **[Português (Brasil)](pt-BR/api.md)**
 
-> Version **1.3.1** · license **GPL-3.0-only** with additional terms (see `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES.md`).
+> Version **1.3.2** · license **GPL-3.0-only** with additional terms (see `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES.md`).
 > The same content is in the panel: **Reference** tab (routes and events) and **Explore API** (try the routes).
 
 Inova Conecta Go is a Go service that keeps messaging accounts connected (paired as a
@@ -73,14 +73,14 @@ docker compose up -d --build
 Only the service, pointing to an existing database and RabbitMQ:
 
 ```bash
-docker build --build-arg VERSION=1.3.1 -t inova-conecta-go:1.3.1 .
+docker build --build-arg VERSION=1.3.2 -t inova-conecta-go:1.3.2 .
 
 docker run -d --name inova-conecta-go -p 8095:8095 \
   -e DATABASE_URL="postgres://user:password@db:5432/conecta?sslmode=disable" \
   -e GLOBAL_API_KEY="<long-random-global-key>" \
   -e TOKEN_ENCRYPTION_KEY="<another-long-random-key>" \
   -e AMQP_URL="amqp://user:password@rabbit:5672/" \
-  inova-conecta-go:1.3.1
+  inova-conecta-go:1.3.2
 ```
 
 The tables are created automatically on the first start.
@@ -96,7 +96,7 @@ go run ./cmd/inova-conecta-go
 
 ```bash
 curl http://localhost:8095/health
-# {"database":"ok","status":"ok","version":"1.3.1"}   (503 if the database does not answer)
+# {"database":"ok","status":"ok","version":"1.3.2"}   (503 if the database does not answer)
 ```
 
 ---
@@ -274,7 +274,7 @@ JSON responses. Errors: `{"error": "message"}` (see [Errors](#9-errors)).
 
 | Method and path | Key | Description |
 |---|---|---|
-| `GET /health` | none | Health, version and database: `200` with `{"status":"ok","database":"ok","version":"1.3.1","panel":"index-AbC123.js"}`; `503` if the database does not answer within 2 s (used by the Docker healthcheck). `panel` is the main file of the embedded panel: an open panel compares it with its own and refreshes when it changes. |
+| `GET /health` | none | Health, version and database: `200` with `{"status":"ok","database":"ok","version":"1.3.2","panel":"index-AbC123.js"}`; `503` if the database does not answer within 2 s (used by the Docker healthcheck). `panel` is the main file of the embedded panel: an open panel compares it with its own and refreshes when it changes. |
 | `GET /metrics` | global or `METRICS_KEY` | Server numbers in Prometheus format. See [production.md](production.md#metrics). |
 | `POST /instances` | global | Creates a connection. |
 | `GET /instances` | global | Lists the connections. |
@@ -411,14 +411,14 @@ to do), `history` (latest changes), `pending` (waiting events) and `recentLogs`.
 | Paired session | whether a session (number) is stored |
 | Connected now | whether it is online; if not, why (QR, reconnecting, logged out, QR expired, ban, opened elsewhere, stopped) |
 | Comes back on restart | whether it reconnects when the service starts |
-| Drops in the last 24 h | how many times it dropped and reconnected, and how long ago the last one was. Only drops in the **last hour** raise an alert (up to 3 = warning, more = unstable); older ones are just information. Service restarts do not count |
+| Drops in the last 24 h | how many times it stayed offline for **more than 30 seconds**, how long ago the last one was and how long the longest took. Only drops in the **last hour** raise an alert (up to 3 = warning, more = unstable); older ones are just information. When it comes back within 30 seconds it is a **quick reconnection**: WhatsApp or the network closed the link and another one opened, which is normal. It is shown as information and only becomes a warning with 6 or more in the last hour. Service restarts do not count |
 | Event destination | warns if there is neither webhook nor RabbitMQ |
 | Webhook responds | a `HEAD` on the address (no event sent); for a real delivery use `webhook/test` |
 | RabbitMQ | enabled on the connection but no `AMQP_URL`; connected; or failing with events waiting |
 | Events waiting in the outbox | how many, since when and the last error (becomes a failure after 30 min) |
 | Proxy | which one is in use |
 | Events sent | the current subscription |
-| Warnings and errors (30 min) | how many warning/error records the connection had |
+| Warnings and errors (30 min) | how many warning/error records the connection had. Records of the link closing and reopening are not counted here: the drops item already covers them |
 
 The status history is stored in `ic_instance_events` and deleted after 7 days.
 
@@ -1277,7 +1277,7 @@ Nothing else is sent: no IP field, connection name, number, message or key.
 `Content-Type: application/json` and `User-Agent: inova-conecta-go/<version>`:
 
 ```json
-{"installId":"c75ed2cf-5937-407e-9797-fbeede83c954","version":"1.3.1","email":"you@company.com","sentAt":"2026-12-18T02:40:35Z"}
+{"installId":"c75ed2cf-5937-407e-9797-fbeede83c954","version":"1.3.2","email":"you@company.com","sentAt":"2026-12-18T02:40:35Z"}
 ```
 
 Expected answer: **HTTP 200** with JSON

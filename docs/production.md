@@ -294,7 +294,7 @@ or with the `METRICS_KEY` (which opens nothing else).
 | `inova_conecta_deliveries_total{target,result}` | counter | Deliveries to RabbitMQ/webhook (`ok`/`error`) |
 | `inova_conecta_deliveries_dropped_total{target}` | counter | Events dropped for being too old |
 | `inova_conecta_messages_sent_total{result}` | counter | Messages sent through the API |
-| `inova_conecta_status_changes_total{status}` | counter | Status changes (`reconnecting` = drops) |
+| `inova_conecta_status_changes_total{status}` | counter | Status changes (`reconnecting` = drops, including the quick ones that come back within seconds) |
 | `inova_conecta_queues_deleted_total` | counter | RabbitMQ queues deleted along with deleted connections |
 | `inova_conecta_memory_heap_bytes`, `_memory_sys_bytes`, `_goroutines` | gauge | Go memory and work |
 | `inova_conecta_queue_max_length` | gauge | Message limit per RabbitMQ queue (only with a limit set) |

@@ -2,7 +2,7 @@
 
 **[English](../api.md)** · **Português (Brasil)**
 
-> Versão **1.3.1** · licença **GPL-3.0-only** com termos adicionais (veja `LICENSE`, `NOTICE` e `THIRD_PARTY_LICENSES.md`).
+> Versão **1.3.2** · licença **GPL-3.0-only** com termos adicionais (veja `LICENSE`, `NOTICE` e `THIRD_PARTY_LICENSES.md`).
 > O mesmo conteúdo aparece no painel: aba **Referência** (rotas e eventos) e **Explorar API** (testar as rotas).
 
 O Inova Conecta Go é um serviço em Go que mantém conexões de contas do WhatsApp
@@ -74,14 +74,14 @@ docker compose up -d --build
 Só o serviço, apontando para um banco e um RabbitMQ que já existem:
 
 ```bash
-docker build --build-arg VERSION=1.3.1 -t inova-conecta-go:1.3.1 .
+docker build --build-arg VERSION=1.3.2 -t inova-conecta-go:1.3.2 .
 
 docker run -d --name inova-conecta-go -p 8095:8095 \
   -e DATABASE_URL="postgres://usuario:senha@db:5432/conecta?sslmode=disable" \
   -e GLOBAL_API_KEY="<chave-global-longa-e-aleatória>" \
   -e TOKEN_ENCRYPTION_KEY="<outra-chave-longa-e-aleatória>" \
   -e AMQP_URL="amqp://usuario:senha@rabbit:5672/" \
-  inova-conecta-go:1.3.1
+  inova-conecta-go:1.3.2
 ```
 
 As tabelas são criadas sozinhas na primeira subida.
@@ -97,7 +97,7 @@ go run ./cmd/inova-conecta-go
 
 ```bash
 curl http://localhost:8095/health
-# {"database":"ok","status":"ok","version":"1.3.1"}   (503 se o banco não responder)
+# {"database":"ok","status":"ok","version":"1.3.2"}   (503 se o banco não responder)
 ```
 
 ---
@@ -273,7 +273,7 @@ Respostas em JSON. Erros: `{"error": "mensagem"}` (veja [Erros](#9-erros)).
 
 | Método e caminho | Chave | Descrição |
 |---|---|---|
-| `GET /health` | nenhuma | Saúde, versão e banco: `200` com `{"status":"ok","database":"ok","version":"1.3.1","panel":"index-AbC123.js"}`; `503` se o banco não responder em 2 s (usado pelo healthcheck do Docker). `panel` é o arquivo principal do painel embutido: o painel aberto compara com o seu e se atualiza quando muda. |
+| `GET /health` | nenhuma | Saúde, versão e banco: `200` com `{"status":"ok","database":"ok","version":"1.3.2","panel":"index-AbC123.js"}`; `503` se o banco não responder em 2 s (usado pelo healthcheck do Docker). `panel` é o arquivo principal do painel embutido: o painel aberto compara com o seu e se atualiza quando muda. |
 | `GET /metrics` | global ou `METRICS_KEY` | Números do servidor no formato do Prometheus. Ver [docs/producao.md](producao.md#métricas). |
 | `POST /instances` | global | Cria uma conexão. |
 | `GET /instances` | global | Lista as conexões. |
@@ -410,14 +410,14 @@ fazer), `history` (últimas mudanças), `pending` (eventos parados) e `recentLog
 | Sessão pareada | se há sessão salva (número) |
 | Conectada agora | se está no ar; senão, por quê (QR, reconectando, saiu do aparelho, QR expirou, bloqueio, aberta em outro lugar, parada) |
 | Volta sozinha ao reiniciar | se reconecta na subida do serviço |
-| Quedas nas últimas 24 h | quantas vezes caiu e foi reconectando, e há quanto tempo foi a última. Só as quedas da **última hora** geram alerta (até 3 = atenção, mais = instável); as antigas são só informação. Reinício do serviço não conta |
+| Quedas nas últimas 24 h | quantas vezes ficou **mais de 30 segundos** fora do ar, há quanto tempo foi a última e quanto durou a mais longa. Só as quedas da **última hora** geram alerta (até 3 = atenção, mais = instável); as antigas são só informação. Quando volta em até 30 segundos, é uma **reconexão rápida**: o WhatsApp ou a rede fechou a ligação e outra foi aberta, o que é normal. Ela aparece como informação e só vira atenção com 6 ou mais na última hora. Reinício do serviço não conta |
 | Destino dos eventos | avisa se não há webhook nem RabbitMQ |
 | Webhook responde | um `HEAD` no endereço (sem mandar evento); para um envio de verdade use `webhook/test` |
 | RabbitMQ | ligado na conexão, mas sem `AMQP_URL`; conectado; ou falhando com eventos esperando |
 | Eventos parados na fila | quantos, desde quando e o último erro (vira falha depois de 30 min) |
 | Proxy | qual está em uso |
 | Eventos enviados | a assinatura atual |
-| Avisos e erros (30 min) | quantos registros de aviso/erro a conexão teve |
+| Avisos e erros (30 min) | quantos registros de aviso/erro a conexão teve. Os registros da ligação que fechou e abriu de novo não contam aqui: o item das quedas já cuida deles |
 
 O histórico de status fica em `ic_instance_events` e é apagado depois de 7 dias.
 
@@ -1274,7 +1274,7 @@ Nada mais é enviado: nenhum campo de IP, nome de conexão, número, mensagem ou
 `Content-Type: application/json` e `User-Agent: inova-conecta-go/<versão>`:
 
 ```json
-{"installId":"c75ed2cf-5937-407e-9797-fbeede83c954","version":"1.3.1","email":"voce@empresa.com","sentAt":"2026-12-18T02:40:35Z"}
+{"installId":"c75ed2cf-5937-407e-9797-fbeede83c954","version":"1.3.2","email":"voce@empresa.com","sentAt":"2026-12-18T02:40:35Z"}
 ```
 
 Resposta esperada: **HTTP 200** com o JSON

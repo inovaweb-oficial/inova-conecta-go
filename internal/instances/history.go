@@ -64,21 +64,40 @@ func (r *Repository) History(ctx context.Context, id string, limit int) ([]Event
 	return out, rows.Err()
 }
 
+// QuickReconnect é até quanto tempo fora do ar conta como reconexão rápida: o
+// WhatsApp ou a rede fecha a ligação e a biblioteca abre outra em 1 ou 2 s.
+const QuickReconnect = 30 * time.Second
+
 // Drops resume as quedas de uma conexão (reinício do serviço não conta).
 type Drops struct {
-	Total  int       // no período inteiro
-	Recent int       // só as recentes
-	Last   time.Time // a última; zero = nenhuma
+	Total   int           // quedas (mais de QuickReconnect fora) no período inteiro
+	Recent  int           // só as recentes
+	Last    time.Time     // a última; zero = nenhuma
+	Longest time.Duration // quanto durou a mais longa
+
+	Quick       int // reconexões rápidas, à parte das quedas
+	QuickRecent int
+	QuickLast   time.Time
 }
 
-// DropsSince conta as quedas desde since e, dentro delas, as desde recent.
+// DropsSince conta as quedas desde since e, dentro delas, as desde recent. Cada
+// uma dura até a conexão voltar ou parar; a que ainda não voltou, até agora.
 func (r *Repository) DropsSince(ctx context.Context, id string, since, recent time.Time) (Drops, error) {
 	var d Drops
-	var last sql.NullTime
-	err := r.db.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE at >= $3), max(at)
-		FROM ic_instance_events WHERE instance_id = $1 AND at >= $2 AND status = $4`,
-		id, since, recent, string(StatusReconnecting)).Scan(&d.Total, &d.Recent, &last)
-	d.Last = last.Time
+	var last, quickLast sql.NullTime
+	var longest float64
+	err := r.db.QueryRowContext(ctx, `WITH d AS (
+			SELECT e.at, extract(epoch FROM COALESCE((SELECT n.at FROM ic_instance_events n
+				WHERE n.instance_id = e.instance_id AND n.id > e.id AND n.status NOT IN ($4, $5) ORDER BY n.id LIMIT 1), now()) - e.at)::float8 AS secs
+			FROM ic_instance_events e WHERE e.instance_id = $1 AND e.at >= $2 AND e.status = $4)
+		SELECT count(*) FILTER (WHERE secs > $6), count(*) FILTER (WHERE secs > $6 AND at >= $3), max(at) FILTER (WHERE secs > $6), COALESCE(max(secs), 0),
+			count(*) FILTER (WHERE secs <= $6), count(*) FILTER (WHERE secs <= $6 AND at >= $3), max(at) FILTER (WHERE secs <= $6) FROM d`,
+		id, since, recent, string(StatusReconnecting), string(StatusConnecting), QuickReconnect.Seconds()).
+		Scan(&d.Total, &d.Recent, &last, &longest, &d.Quick, &d.QuickRecent, &quickLast)
+	d.Last, d.QuickLast = last.Time, quickLast.Time
+	if d.Total > 0 {
+		d.Longest = time.Duration(longest * float64(time.Second))
+	}
 	return d, err
 }
 
